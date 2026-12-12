@@ -50,7 +50,7 @@ await seller("/api/auth/login", { body: { ...credentials("seller"), staffOnly: t
 await seller("/admin", { status: 404 });
 await admin("/api/auth/login", { body: { ...credentials("admin"), staffOnly: true } });
 assert.match(await admin("/admin"), /Управление магазином/);
-for (const section of ["catalog", "fabrics", "options", "pricing", "media", "translations", "orders", "users"]) {
+for (const section of ["catalog", "fabrics", "options", "pricing", "media", "translations", "orders", "users", "integrations"]) {
   assert.match(await admin(`/admin/${section}`), /Управление магазином/);
 }
 
@@ -148,6 +148,10 @@ assert.equal((await guest("/api/orders")).orders[0].status, "COMPLETED");
 const renderedOrder = await guest(`/orders/${order.id}`);
 assert.match(renderedOrder, /To‘lov muvaffaqiyatli/);
 assert.match(renderedOrder, /To‘lov rad etildi/);
+const integrationLog = await admin("/admin/integrations");
+assert.match(integrationLog, /form.received/);
+assert.match(integrationLog, /estimate.ready/);
+assert.match(integrationLog, /prepayment.confirmed/);
 
 const walkIn = session();
 const unsized = await walkIn("/api/leads", { body: {
@@ -159,4 +163,4 @@ assert.equal(assigned.noMeasurementsYet, true);
 assert.equal(assigned.cityType, "REGION");
 assert.equal(assigned.preferredFabricId, fabric.id);
 assert.equal(assigned.preferredProductId, product.id);
-console.log("Demo smoke passed: 12 categories, 20 samples, catalog pagination and tariffs, Plisse review, role isolation, eight admin pages, audited pricing, immutable approved estimate, payment decline/retry/webhook replay, fulfillment, and measurement with/without dimensions.");
+console.log("Demo smoke passed: 12 categories, 20 samples, catalog pagination and tariffs, Plisse review, role isolation, nine admin pages, audited pricing, immutable approved estimate, payment decline/retry/webhook replay, fulfillment, isolated notifications, and measurement with/without dimensions.");

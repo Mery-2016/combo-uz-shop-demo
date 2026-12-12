@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import { prisma } from "./db";
 import type { Prisma } from "@prisma/client";
+import { logDemoEvent } from "./demo-integrations";
 
 export type DooWebhookEventType = "payment.succeeded" | "payment.failed";
 
@@ -101,6 +102,7 @@ export async function applyDooWebhookEvent(tx: Prisma.TransactionClient, payload
         data: { status: "PREPAYMENT_PAID" },
       });
       if (!order.count) throw new Error("Order is not awaiting prepayment");
+      await logDemoEvent(tx, "notification", "prepayment.confirmed", payment.id);
     }
 
     return { deduplicated: !updated.count };

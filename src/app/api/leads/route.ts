@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import type { CityType } from "@prisma/client";
+import { logDemoEvent } from "@/lib/demo-integrations";
 
 const GUEST_COOKIE = "combo_guest_token";
 
@@ -157,6 +158,7 @@ export async function POST(request: NextRequest) {
         }
       }
 
+      await logDemoEvent(tx, "website", "form.received", order.orderNumber);
       return { lead, order };
     });
 

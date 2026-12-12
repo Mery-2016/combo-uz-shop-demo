@@ -7,6 +7,7 @@ import { requireAdmin } from "@/lib/admin-access";
 import { formatUzs } from "@/lib/calculator";
 import { orderStatusLabels } from "@/lib/order-labels";
 import { AdminForm } from "../AdminForm";
+import { demoChannels, type DemoChannel } from "@/lib/demo-integrations";
 
 const inputClass = "mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm";
 const pricingRules = [["COMMON_RAIL", "Общий карниз"], ["CASSETTE_MINI", "Кассетная / Мини"], ["PLISSE", "Плиссе"]];
@@ -110,7 +111,7 @@ function OptionFields({ item }: { item?: Option }) {
 
 const headings: Record<string, string> = {
   catalog: "Категории и модели", fabrics: "Ткани", options: "Опции и совместимость", pricing: "Цены и журнал изменений",
-  media: "Медиатека", translations: "Условия и контакты", orders: "Заявки и заказы", users: "Пользователи и роли",
+  media: "Медиатека", translations: "Условия и контакты", orders: "Заявки и заказы", users: "Пользователи и роли", integrations: "Демо-интеграции",
 };
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -285,6 +286,23 @@ export default async function AdminSection({ params, searchParams }: {
           <Select name="sellerId" label="Ответственный продавец" value={order.sellerId} choices={sellers.map(({ id, name }) => [id, name])} empty="Без ответственного" />
         </AdminForm>
       </Row>)}
+    </Section>;
+  }
+  if (section === "integrations") {
+    const events = await prisma.demoIntegrationEvent.findMany({ take: 100, orderBy: { createdAt: "desc" } });
+    return <Section title={title}>
+      <p className="text-sm text-slate-600">Симулятор записывает тестовые события в Neon. Заявки сайта, готовые сметы и подтверждения предоплаты попадают сюда автоматически.</p>
+      <Row title="Симулировать входящее событие или уведомление">
+        <AdminForm kind="simulate-integration" submit="Записать тестовое событие">
+          <Select name="channel" label="Канал" value="website" choices={Object.entries(demoChannels).map(([id, { name }]) => [id, name])} />
+        </AdminForm>
+      </Row>
+      <h2 className="text-lg font-bold">Журнал тестовых событий</h2>
+      {!events.length && <p className="text-sm">Событий пока нет.</p>}
+      <ul className="space-y-2">{events.map((event) => <li key={event.id} className="flex flex-wrap justify-between gap-2 rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm">
+        <span><strong>{demoChannels[event.channel as DemoChannel]?.name ?? event.channel}</strong> · {event.eventType} · {event.reference}</span>
+        <time dateTime={event.createdAt.toISOString()}>{event.createdAt.toLocaleString("ru-RU", { timeZone: "Asia/Tashkent" })}</time>
+      </li>)}</ul>
     </Section>;
   }
   const users = await prisma.user.findMany({ select: { id: true, name: true, email: true, role: true, preferredLocale: true }, orderBy: { email: "asc" } });

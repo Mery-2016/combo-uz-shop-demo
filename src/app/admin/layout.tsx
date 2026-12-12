@@ -6,7 +6,7 @@ import { adminLogout } from "./actions";
 export const metadata: Metadata = { title: "Управление магазином COMBO.UZ", robots: { index: false, follow: false } };
 const sections = [
   ["catalog", "Категории и модели"], ["fabrics", "Ткани"], ["options", "Опции"], ["pricing", "Цены и аудит"],
-  ["media", "Медиа"], ["translations", "Страницы"], ["orders", "Заказы"], ["users", "Пользователи"],
+  ["media", "Медиа"], ["translations", "Страницы"], ["orders", "Заказы"], ["users", "Пользователи"], ["integrations", "Демо-интеграции"],
 ];
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {

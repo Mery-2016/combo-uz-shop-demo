@@ -467,3 +467,15 @@ model PaymentWebhookEvent {
   payloadJson     Json
   processedAt     DateTime        @default(now())
 }
+
+model DemoIntegrationEvent {
+  id        String   @id @default(cuid())
+  channel   String
+  eventType String
+  reference String
+  status    String   @default("SIMULATED")
+  createdAt DateTime @default(now())
+
+  @@unique([channel, eventType, reference])
+  @@index([createdAt])
+}

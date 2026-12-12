@@ -41,6 +41,7 @@ export function WindowPreview3D({ sashes, color, isStriped, phase, depthMm, side
     }
     setMode("generated");
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    renderer.domElement.className = "block h-full w-full";
     container.appendChild(renderer.domElement);
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(36, 1, 0.01, 60);
@@ -141,7 +142,7 @@ export function WindowPreview3D({ sashes, color, isStriped, phase, depthMm, side
       const h = Math.max(1, container.clientHeight);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
-      renderer.setSize(w, h);
+      renderer.setSize(w, h, false);
       draw();
     });
     resize.observe(container);
@@ -191,7 +192,7 @@ export function WindowPreview3D({ sashes, color, isStriped, phase, depthMm, side
 
   return (
     <figure className="overflow-hidden rounded-2xl border border-slate-200 bg-slate-100">
-      <div ref={host} className={mode === "unavailable" ? "hidden" : "h-72 touch-none sm:h-80"} aria-label={ru ? "3D-модель окна" : "Derazaning 3D modeli"} />
+      <div ref={host} className={mode === "unavailable" ? "hidden" : "h-72 min-w-0 touch-none sm:h-80"} aria-label={ru ? "3D-модель окна" : "Derazaning 3D modeli"} />
       <figcaption className="space-y-2 bg-white p-4 text-sm">
         <p>{mode === "unavailable" ? (ru ? "Устройство не поддерживает 3D-просмотр." : "Qurilma 3D ko‘rishni qo‘llamaydi.") :
           mode === "model" ? (ru ? "Загруженная 3D-модель" : "Yuklangan 3D model") :

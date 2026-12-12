@@ -249,7 +249,7 @@ function ConfiguratorContent() {
 
       <div className="mt-8 grid gap-8 lg:grid-cols-12">
         {/* Left: 2D Preview */}
-        <div className="lg:col-span-5">
+        <div className="min-w-0 lg:col-span-5">
           <div className="sticky top-24 space-y-4">
             <div className="grid grid-cols-3 gap-1 rounded-xl border border-slate-200 bg-white p-1" aria-label={locale === "ru" ? "Режим просмотра" : "Ko‘rish rejimi"}>
               {([["front", "2D"], ["top", locale === "ru" ? "Схема сверху" : "Yuqoridan sxema"], ["three", "3D"]] as const).map(([mode, label]) => (
@@ -377,7 +377,7 @@ function ConfiguratorContent() {
         </div>
 
         {/* Right: Controls */}
-        <div className="space-y-6 lg:col-span-7">
+        <div className="min-w-0 space-y-6 lg:col-span-7">
           <div className="rounded-2xl border border-slate-200 bg-white p-5">
             <label className="block text-xs font-semibold text-slate-600">
               {locale === "ru" ? "Название окна" : "Deraza nomi"}

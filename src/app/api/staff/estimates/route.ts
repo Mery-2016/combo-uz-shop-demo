@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { requireRole } from "@/lib/auth";
 import { calculateOrder, fabricRate, type SashInput, type WindowCalcInput } from "@/lib/calculator";
 import { computeServerPrepaymentUzs } from "@/lib/doo-payments";
+import { logDemoEvent } from "@/lib/demo-integrations";
 
 export async function POST(request: NextRequest) {
   const guard = await requireRole(["SELLER", "ADMIN"]);
@@ -216,6 +217,7 @@ export async function POST(request: NextRequest) {
         },
       });
 
+      await logDemoEvent(tx, "notification", "estimate.ready", `${order.orderNumber}/v${est.version}`);
       return est;
     });
 

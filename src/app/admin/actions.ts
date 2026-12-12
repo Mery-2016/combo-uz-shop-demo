@@ -7,6 +7,7 @@ import { DimoutLevel, MediaAssetType, OptionGroup, PricingRuleType, UserRole, Pr
 import { requireAdmin } from "@/lib/admin-access";
 import { clearUserSession, hashPassword } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { demoChannels, logDemoEvent, type DemoChannel } from "@/lib/demo-integrations";
 
 interface FormState { message: string; error?: boolean }
 
@@ -260,6 +261,9 @@ export async function saveAdmin(_: FormState, form: FormData): Promise<FormState
           sortOrder: number(form, "sortOrder", 0, 10000)!, metaJson: { filename: file.name.slice(0, 180) } } });
         if (assetType === "TEXTURE" && fabricId) await tx.fabric.update({ where: { id: fabricId }, data: { textureUrl: url } });
       });
+    } else if (kind === "simulate-integration") {
+      const channel = choose(form, "channel", Object.keys(demoChannels) as DemoChannel[]);
+      await logDemoEvent(prisma, channel, demoChannels[channel].event, `DEMO-${randomUUID().slice(0, 12)}`);
     } else {
       throw new FormError("Эта операция недоступна.");
     }
