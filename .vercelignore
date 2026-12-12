@@ -1,0 +1,9 @@
+.git/
+.next/
+.vercel/
+node_modules/
+.env*
+*.tsbuildinfo
+*.log
+mvp-demo-credentials.txt
+coverage/

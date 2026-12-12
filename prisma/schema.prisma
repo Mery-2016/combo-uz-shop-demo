@@ -1,0 +1,469 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  BUYER
+  SELLER
+  ADMIN
+}
+
+enum PricingRuleType {
+  COMMON_RAIL
+  CASSETTE_MINI
+  PLISSE
+}
+
+enum DimoutLevel {
+  TULLE
+  DIMOUT
+  BLACKOUT
+  DAY_NIGHT
+}
+
+enum OptionGroup {
+  MECHANISM
+  CONTROL_SIDE
+  MOUNTING
+}
+
+enum MediaAssetType {
+  PHOTO
+  TEXTURE
+  PROFILE_SCHEMA
+  MODEL_3D
+}
+
+enum CityType {
+  TASHKENT
+  REGION
+}
+
+enum LeadStatus {
+  NEW
+  ASSIGNED
+  MEASURED
+  ESTIMATE_SENT
+  APPROVED
+  CANCELLED
+}
+
+enum OrderStatus {
+  PRELIMINARY_CALC
+  MEASUREMENT
+  ESTIMATE_APPROVED
+  PREPAYMENT_PAID
+  IN_PRODUCTION
+  INSTALLATION
+  COMPLETED
+  CANCELLED
+}
+
+enum EstimateStatus {
+  DRAFT
+  SENT_TO_BUYER
+  APPROVED
+  REJECTED
+}
+
+enum PaymentProvider {
+  DOO_PAYMENTS_DEMO
+  DOO_PAYMENTS
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+}
+
+model User {
+  id              String               @id @default(cuid())
+  name            String
+  phone           String?
+  email           String               @unique
+  passwordHash    String
+  role            UserRole             @default(BUYER)
+  preferredLocale String               @default("ru")
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+
+  sessions            Session[]
+  savedConfigurations SavedConfiguration[]
+  buyerLeads          MeasurementLead[]    @relation("BuyerLeads")
+  sellerLeads         MeasurementLead[]    @relation("SellerLeads")
+  buyerOrders         Order[]              @relation("BuyerOrders")
+  sellerOrders        Order[]              @relation("SellerOrders")
+  createdEstimates    Estimate[]           @relation("SellerEstimates")
+  priceAuditLogs      PriceAuditLog[]
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Category {
+  id            String    @id @default(cuid())
+  slug          String    @unique
+  nameRu        String
+  nameUz        String
+  descriptionRu String
+  descriptionUz String
+  sortOrder     Int       @default(0)
+  isActive      Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  products Product[]
+}
+
+model Product {
+  id                   String          @id @default(cuid())
+  categoryId           String
+  slug                 String          @unique
+  nameRu               String
+  nameUz               String
+  descriptionRu        String
+  descriptionUz        String
+  collection           String?
+  pricingRuleType      PricingRuleType @default(COMMON_RAIL)
+  supportsPerSash      Boolean         @default(false)
+  minWidthCm           Int             @default(30)
+  maxWidthCm           Int             @default(260)
+  minHeightCm          Int             @default(30)
+  maxHeightCm          Int             @default(300)
+  boxDepthMm           Int?
+  wallProjectionMm     Int?
+  basePricePerSqmUzs   Int
+  sunProtection        String?
+  isDemo               Boolean         @default(false)
+  isActive             Boolean         @default(true)
+  createdAt            DateTime        @default(now())
+  updatedAt            DateTime        @updatedAt
+
+  category             Category                     @relation(fields: [categoryId], references: [id])
+  productFabrics       ProductFabric[]
+  optionCompatibility  ProductOptionCompatibility[]
+  mediaAssets          MediaAsset[]
+  configWindows        ConfigWindow[]
+  preferredInLeads     MeasurementLead[]            @relation("PreferredProduct")
+  orderItems           OrderItem[]
+
+  @@index([categoryId, isActive])
+}
+
+model Fabric {
+  id                     String      @id @default(cuid())
+  sku                    String      @unique
+  collection             String
+  nameRu                 String
+  nameUz                 String
+  colorGroup             String
+  colorHex               String
+  dimoutLevel            DimoutLevel
+  pricePerSqmUzs         Int
+  cassettePricePerSqmUzs Int?
+  miniPricePerSqmUzs     Int?
+  plisseUpToHalfUzs      Int?
+  plisseUpToOneUzs       Int?
+  textureUrl             String?
+  stripePatternJson      Json?
+  isDemo                 Boolean     @default(false)
+  isActive               Boolean     @default(true)
+  createdAt              DateTime    @default(now())
+  updatedAt              DateTime    @updatedAt
+
+  productFabrics   ProductFabric[]
+  mediaAssets      MediaAsset[]
+  configWindows    ConfigWindow[]
+  preferredInLeads MeasurementLead[] @relation("PreferredFabric")
+  orderItems       OrderItem[]
+
+  @@index([isActive, dimoutLevel, colorGroup])
+  @@index([pricePerSqmUzs])
+}
+
+model ProductFabric {
+  id                   String @id @default(cuid())
+  productId            String
+  fabricId             String
+  overridePricePerSqmUzs Int?
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  fabric  Fabric  @relation(fields: [fabricId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, fabricId])
+}
+
+model Option {
+  id            String      @id @default(cuid())
+  group         OptionGroup
+  code          String      @unique
+  nameRu        String
+  nameUz        String
+  priceDeltaUzs Int         @default(0)
+  isActive      Boolean     @default(true)
+
+  productCompatibility ProductOptionCompatibility[]
+  windowsAsMechanism   ConfigWindow[]               @relation("MechanismOption")
+  windowsAsControlSide ConfigWindow[]               @relation("ControlSideOption")
+  windowsAsMounting    ConfigWindow[]               @relation("MountingOption")
+}
+
+model ProductOptionCompatibility {
+  id                       String  @id @default(cuid())
+  productId                String
+  optionId                 String
+  isDefault                Boolean @default(false)
+  boxDepthMmOverride       Int?
+  wallProjectionMmOverride Int?
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  option  Option  @relation(fields: [optionId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, optionId])
+}
+
+model MediaAsset {
+  id        String         @id @default(cuid())
+  productId String?
+  fabricId  String?
+  assetType MediaAssetType
+  url       String
+  metaJson  Json?
+  sortOrder Int            @default(0)
+  fileBytes Bytes?
+  contentType String?
+
+  product Product? @relation(fields: [productId], references: [id], onDelete: Cascade)
+  fabric  Fabric?  @relation(fields: [fabricId], references: [id], onDelete: Cascade)
+}
+
+model SiteSetting {
+  key       String   @id
+  valueJson Json
+  updatedAt DateTime @updatedAt
+}
+
+model SitePage {
+  id        String   @id @default(cuid())
+  slug      String   @unique
+  titleRu   String
+  titleUz   String
+  bodyRu    String
+  bodyUz    String
+  updatedAt DateTime @updatedAt
+}
+
+model PriceAuditLog {
+  id           String   @id @default(cuid())
+  actorUserId  String?
+  entityType   String
+  entityId     String
+  oldValueJson Json?
+  newValueJson Json
+  reason       String?
+  createdAt    DateTime @default(now())
+
+  actor User? @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId])
+}
+
+model SavedConfiguration {
+  id                    String   @id @default(cuid())
+  userId                String?
+  guestToken            String?
+  title                 String
+  totalActualSqm        Decimal  @db.Decimal(10, 4)
+  totalBillableSqm      Decimal  @db.Decimal(10, 4)
+  estimatedTotalUzs     Int
+  requiresManagerReview Boolean  @default(false)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  user    User?             @relation(fields: [userId], references: [id], onDelete: SetNull)
+  windows ConfigWindow[]
+  leads   MeasurementLead[]
+
+  @@index([guestToken])
+}
+
+model ConfigWindow {
+  id                  String  @id @default(cuid())
+  configurationId     String
+  label               String
+  productId           String
+  fabricId            String
+  mountingOptionId    String?
+  mechanismOptionId   String?
+  controlSideOptionId String?
+  totalActualSqm      Decimal @db.Decimal(10, 4)
+  totalBillableSqm    Decimal @db.Decimal(10, 4)
+  optionsCostUzs      Int     @default(0)
+  subtotalUzs         Int
+  sortOrder           Int     @default(0)
+
+  configuration     SavedConfiguration @relation(fields: [configurationId], references: [id], onDelete: Cascade)
+  product           Product            @relation(fields: [productId], references: [id])
+  fabric            Fabric             @relation(fields: [fabricId], references: [id])
+  mountingOption    Option?            @relation("MountingOption", fields: [mountingOptionId], references: [id])
+  mechanismOption   Option?            @relation("MechanismOption", fields: [mechanismOptionId], references: [id])
+  controlSideOption Option?            @relation("ControlSideOption", fields: [controlSideOptionId], references: [id])
+  sashes            ConfigSash[]
+}
+
+model ConfigSash {
+  id                    String  @id @default(cuid())
+  windowId              String
+  widthCm               Int
+  heightCm              Int
+  actualSqm             Decimal @db.Decimal(10, 4)
+  billableSqm           Decimal @db.Decimal(10, 4)
+  unitPricePerSqmUzs    Int
+  subtotalUzs           Int
+  requiresManagerReview Boolean @default(false)
+  sortOrder             Int     @default(0)
+
+  window ConfigWindow @relation(fields: [windowId], references: [id], onDelete: Cascade)
+}
+
+model MeasurementLead {
+  id                    String     @id @default(cuid())
+  userId                String?
+  guestName             String
+  phone                 String
+  cityType              CityType   @default(TASHKENT)
+  district              String?
+  address               String?
+  agreedTerms           Boolean    @default(false)
+  noMeasurementsYet     Boolean    @default(false)
+  reviewOnly            Boolean    @default(false)
+  linkedConfigurationId String?
+  preferredProductId    String?
+  preferredFabricId     String?
+  assignedSellerId      String?
+  status                LeadStatus @default(NEW)
+  notes                 String?
+  createdAt             DateTime   @default(now())
+  updatedAt             DateTime   @updatedAt
+
+  buyer               User?               @relation("BuyerLeads", fields: [userId], references: [id], onDelete: SetNull)
+  assignedSeller      User?               @relation("SellerLeads", fields: [assignedSellerId], references: [id], onDelete: SetNull)
+  linkedConfiguration SavedConfiguration? @relation(fields: [linkedConfigurationId], references: [id], onDelete: SetNull)
+  preferredProduct    Product?            @relation("PreferredProduct", fields: [preferredProductId], references: [id], onDelete: SetNull)
+  preferredFabric     Fabric?             @relation("PreferredFabric", fields: [preferredFabricId], references: [id], onDelete: SetNull)
+  orders              Order[]
+  estimates           Estimate[]
+
+  @@index([assignedSellerId, status])
+}
+
+model Order {
+  id                     String      @id @default(cuid())
+  orderNumber            String      @unique
+  buyerId                String?
+  sellerId               String?
+  leadId                 String?
+  status                 OrderStatus @default(PRELIMINARY_CALC)
+  initialCalculationJson Json
+  finalTotalUzs          Int
+  requiredPrepaymentUzs  Int         @default(0)
+  createdAt              DateTime    @default(now())
+  updatedAt              DateTime    @updatedAt
+
+  buyer     User?            @relation("BuyerOrders", fields: [buyerId], references: [id], onDelete: SetNull)
+  seller    User?            @relation("SellerOrders", fields: [sellerId], references: [id], onDelete: SetNull)
+  lead      MeasurementLead? @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  estimates Estimate[]
+  items     OrderItem[]
+  payments  Payment[]
+
+  @@index([buyerId, status])
+  @@index([sellerId, status])
+}
+
+model Estimate {
+  id                String         @id @default(cuid())
+  orderId           String
+  leadId            String?
+  version           Int            @default(1)
+  createdBySellerId String
+  snapshotJson      Json
+  totalUzs          Int
+  prepaymentPercent Int            @default(50)
+  prepaymentUzs     Int
+  status            EstimateStatus @default(DRAFT)
+  approvedByBuyerAt DateTime?
+  notes             String?
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+
+  order     Order            @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  lead      MeasurementLead? @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  seller    User             @relation("SellerEstimates", fields: [createdBySellerId], references: [id])
+  items     OrderItem[]
+  payments  Payment[]
+}
+
+model OrderItem {
+  id             String  @id @default(cuid())
+  orderId        String
+  estimateId     String?
+  windowLabel    String
+  productId      String
+  fabricId       String
+  dimensionsJson Json
+  actualSqm      Decimal @db.Decimal(10, 4)
+  billableSqm    Decimal @db.Decimal(10, 4)
+  pricePerSqmUzs Int
+  optionsCostUzs Int     @default(0)
+  lineTotalUzs   Int
+
+  order    Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  estimate Estimate? @relation(fields: [estimateId], references: [id], onDelete: SetNull)
+  product  Product   @relation(fields: [productId], references: [id])
+  fabric   Fabric    @relation(fields: [fabricId], references: [id])
+}
+
+model Payment {
+  id                    String          @id @default(cuid())
+  orderId               String
+  estimateId            String
+  provider              PaymentProvider @default(DOO_PAYMENTS_DEMO)
+  externalTransactionId String?         @unique
+  amountUzs             Int
+  currency              String          @default("UZS")
+  status                PaymentStatus   @default(PENDING)
+  failureReason         String?
+  demoScenario          String?
+  createdAt             DateTime        @default(now())
+  updatedAt             DateTime        @updatedAt
+
+  order    Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  estimate Estimate @relation(fields: [estimateId], references: [id], onDelete: Cascade)
+
+  @@index([estimateId, status])
+}
+
+model PaymentWebhookEvent {
+  id              String          @id @default(cuid())
+  provider        PaymentProvider @default(DOO_PAYMENTS_DEMO)
+  externalEventId String          @unique
+  eventType       String
+  payloadJson     Json
+  processedAt     DateTime        @default(now())
+}

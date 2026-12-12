@@ -1,0 +1,76 @@
+import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@/lib/db";
+import { DimoutLevel } from "@prisma/client";
+import { listCatalogCards } from "@/lib/catalog-query";
+
+export async function GET(request: NextRequest) {
+  const { searchParams } = new URL(request.url);
+  const category = searchParams.get("category");
+  const colorGroup = searchParams.get("color");
+  const rawDimout = searchParams.get("dimout");
+  const dimoutLevel = Object.values(DimoutLevel).find((level) => level === rawDimout) ?? null;
+  const maxPriceRaw = searchParams.get("maxPrice");
+  const maxPriceNumber = maxPriceRaw ? Number(maxPriceRaw) : NaN;
+  const maxPrice = Number.isInteger(maxPriceNumber) && maxPriceNumber >= 0 && maxPriceNumber <= 2147483647 ? maxPriceNumber : null;
+
+  const categories = await prisma.category.findMany({
+    where: { isActive: true },
+    orderBy: { sortOrder: "asc" },
+  });
+
+  if (searchParams.get("view") === "cards") {
+    const page = Math.min(10000, Math.max(1, Number.parseInt(searchParams.get("page") ?? "", 10) || 1));
+    const result = await listCatalogCards({ category, colorGroup, dimout: dimoutLevel, maxPrice, page });
+    return NextResponse.json({ categories, ...result });
+  }
+
+  const products = await prisma.product.findMany({
+    where: {
+      isActive: true,
+      category: { isActive: true, ...(category ? { slug: category } : {}) },
+    },
+    include: {
+      category: true,
+      optionCompatibility: {
+        include: { option: true },
+      },
+      mediaAssets: { where: { assetType: { in: ["MODEL_3D", "PROFILE_SCHEMA"] } }, select: { id: true, url: true, assetType: true }, orderBy: { sortOrder: "asc" } },
+      productFabrics: {
+        include: { fabric: true },
+      },
+    },
+    orderBy: { createdAt: "asc" },
+  });
+
+  const fabrics = await prisma.fabric.findMany({
+    where: {
+      isActive: true,
+      ...(colorGroup ? { colorGroup } : {}),
+      ...(dimoutLevel ? { dimoutLevel } : {}),
+      ...(maxPrice !== null
+        ? { pricePerSqmUzs: { lte: maxPrice } }
+        : {}),
+      ...(category
+        ? {
+            productFabrics: {
+              some: {
+                product: { category: { slug: category } },
+              },
+            },
+          }
+        : {}),
+    },
+    orderBy: { pricePerSqmUzs: "asc" },
+  });
+
+  const prepaymentSetting = await prisma.siteSetting.findUnique({
+    where: { key: "prepaymentConfig" },
+  });
+
+  return NextResponse.json({
+    categories,
+    products,
+    fabrics,
+    prepaymentConfig: prepaymentSetting?.valueJson ?? { defaultPercent: 50 },
+  });
+}
