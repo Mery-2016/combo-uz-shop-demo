@@ -5,7 +5,7 @@ import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import type { CityType } from "@prisma/client";
 import { logDemoEvent } from "@/lib/demo-integrations";
-import { calculateWindow, fabricRate, hasFabricTariff } from "@/lib/calculator";
+import { calculateWindow, fabricPricing, type SashCalcResult } from "@/lib/calculator";
 
 const GUEST_COOKIE = "combo_guest_token";
 
@@ -50,6 +50,7 @@ export async function POST(request: NextRequest) {
     });
 
     let linkedConfig = null;
+    const detailsByWindow = new Map<string, { sashes: SashCalcResult[]; pricePerSqmUzs: number }>();
     if (linkedConfigurationId) {
       linkedConfig = await prisma.savedConfiguration.findFirst({
         where: {
@@ -74,17 +75,21 @@ export async function POST(request: NextRequest) {
       const outdated = linkedConfig.windows.some((window) => {
         const { product, fabric } = window;
         const link = product.productFabrics.find(({ fabricId }) => fabricId === fabric.id);
-        if (!product.isActive || !product.category.isActive || !fabric.isActive || !link ||
-          !hasFabricTariff(product.slug, product.pricingRuleType, fabric, link.overridePricePerSqmUzs)) return true;
+        const tariff = link && fabricPricing(product, fabric, link.overridePricePerSqmUzs);
+        if (!product.isActive || !product.category.isActive || !fabric.isActive || !tariff ||
+          !window.sashes.length || (tariff.ruleType === "COMMON_RAIL" && window.sashes.length !== 1) ||
+          window.sashes.some(({ widthCm, heightCm }) => widthCm < product.minWidthCm || widthCm > product.maxWidthCm ||
+            heightCm < product.minHeightCm || heightCm > product.maxHeightCm)) return true;
         const options = [window.mountingOption, window.mechanismOption, window.controlSideOption].filter((option) => option !== null);
         if (options.some((option) => !option.isActive || !product.optionCompatibility.some(({ optionId }) => optionId === option.id))) return true;
         const quote = calculateWindow({
-          windowLabel: window.label, ruleType: product.pricingRuleType,
-          pricePerSqmUzs: fabricRate(product.slug, fabric, link.overridePricePerSqmUzs),
-          plisseUpToHalfUzs: fabric.plisseUpToHalfUzs, plisseUpToOneUzs: fabric.plisseUpToOneUzs,
+          windowLabel: window.label, ...tariff,
           optionsCostUzs: options.reduce((sum, option) => sum + option.priceDeltaUzs, 0), sashes: window.sashes,
         });
-        return window.subtotalUzs !== quote.totalUzs;
+        detailsByWindow.set(window.id, { sashes: quote.sashes, pricePerSqmUzs: tariff.pricePerSqmUzs });
+        return window.subtotalUzs !== quote.totalUzs ||
+          Number(window.totalBillableSqm) !== quote.totalBillableSqm ||
+          window.sashes.some((sash, i) => sash.subtotalUzs !== quote.sashes[i].subtotalUzs);
       });
       if (outdated) return NextResponse.json({ error: "Configuration pricing changed" }, { status: 409 });
       preferredProductId = linkedConfig.windows[0]?.productId ?? null;
@@ -157,21 +162,19 @@ export async function POST(request: NextRequest) {
 
       if (linkedConfig) {
         for (const w of linkedConfig.windows) {
+          const details = detailsByWindow.get(w.id)!;
           await tx.orderItem.create({
             data: {
               orderId: order.id,
               windowLabel: w.label,
               productId: w.productId,
               fabricId: w.fabricId,
-              dimensionsJson: w.sashes.map((s) => ({
-                widthCm: s.widthCm,
-                heightCm: s.heightCm,
-                actualSqm: Number(s.actualSqm),
-                billableSqm: Number(s.billableSqm),
+              dimensionsJson: details.sashes.map(({ widthCm, heightCm, actualSqm, billableSqm, subtotalUzs, tariffUnit, tariffUzs }) => ({
+                widthCm, heightCm, actualSqm, billableSqm, subtotalUzs, tariffUnit, tariffUzs,
               })),
               actualSqm: w.totalActualSqm,
               billableSqm: w.totalBillableSqm,
-              pricePerSqmUzs: w.sashes[0]?.unitPricePerSqmUzs ?? w.fabric.pricePerSqmUzs,
+              pricePerSqmUzs: details.pricePerSqmUzs,
               optionsCostUzs: w.optionsCostUzs,
               lineTotalUzs: w.subtotalUzs,
             },

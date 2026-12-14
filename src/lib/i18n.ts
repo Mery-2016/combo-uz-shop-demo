@@ -117,19 +117,6 @@ export const DICT = {
       optionsCost: "Опции",
       windowTotal: "Итого по окну",
       orderTotal: "Итого по заказу",
-      managerReviewWarning:
-        "Промежуточное значение площади «Плиссе» — точная смета подтверждается менеджером.",
-      ruleNotes: {
-        COMMON_RAIL_MIN_1: "Общий карниз: минимум 1,00 м² за изделие",
-        COMMON_RAIL_ACTUAL: "Общий карниз: фактическая площадь (> 1 м²)",
-        CASSETTE_MINI_MIN_1: "Кассета/Мини: минимум 1,00 м² за створку",
-        CASSETTE_MINI_ACTUAL: "Кассета/Мини: фактическая площадь (> 1 м²)",
-        PLISSE_UP_TO_049: "Плиссе: до 0,49 м² → расчёт как 0,50 м²",
-        PLISSE_050_TO_099: "Плиссе: 0,50–0,99 м² → расчёт как 1,00 м²",
-        PLISSE_ACTUAL_GE_1: "Плиссе: от 1,00 м² → фактическая площадь",
-        PLISSE_INTERMEDIATE_MANAGER:
-          "Плиссе: промежуточная площадь (требуется проверка менеджера)",
-      },
       limitWarning:
         "Внимание: указанный размер выходит за пределы одного цельного полотна данной системы — потребуется разделение или подтверждение замерщика.",
     },
@@ -329,19 +316,6 @@ export const DICT = {
       optionsCost: "Qo‘shimcha opsiyalar",
       windowTotal: "Deraza bo‘yicha jami",
       orderTotal: "Buyurtma bo‘yicha jami",
-      managerReviewWarning:
-        "«Plisse» uchun oraliq maydon qiymati — aniq smeta menejer tomonidan tasdiqlanadi.",
-      ruleNotes: {
-        COMMON_RAIL_MIN_1: "Umumiy karniz: mahsulot uchun kamida 1,00 m²",
-        COMMON_RAIL_ACTUAL: "Umumiy karniz: haqiqiy maydon (> 1 m²)",
-        CASSETTE_MINI_MIN_1: "Kasseta/Mini: har bir tabaqa uchun kamida 1,00 m²",
-        CASSETTE_MINI_ACTUAL: "Kasseta/Mini: haqiqiy maydon (> 1 m²)",
-        PLISSE_UP_TO_049: "Plisse: 0,49 m² gacha → 0,50 м² sifatida",
-        PLISSE_050_TO_099: "Plisse: 0,50–0,99 m² → 1,00 m² sifatida",
-        PLISSE_ACTUAL_GE_1: "Plisse: 1,00 m² dan yuqori → haqiqiy maydon",
-        PLISSE_INTERMEDIATE_MANAGER:
-          "Plisse: oraliq maydon (menejer tasdig‘i talab etiladi)",
-      },
       limitWarning:
         "Diqqat: kiritilgan o‘lcham bitta yaxlit mato chegarasidan oshdi — qismlarga bo‘lish yoki usta tasdig‘i talab etiladi.",
     },

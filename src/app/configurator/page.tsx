@@ -8,7 +8,8 @@ import { Check, Plus, ShoppingBag, Trash2 } from "lucide-react";
 import { useApp, type SashInput } from "@/components/AppProvider";
 import { WindowPreview2D } from "@/components/WindowPreview2D";
 import { WindowTopView } from "@/components/WindowTopView";
-import { calculateWindow, fabricRate } from "@/lib/calculator";
+import { calculateWindow, fabricPricing, formatUzs } from "@/lib/calculator";
+import { WindowPriceBreakdown } from "@/components/WindowPriceBreakdown";
 type CalcRuleType = Parameters<typeof calculateWindow>[0]["ruleType"];
 type PreviewMode = "front" | "top" | "three";
 const WindowPreview3D = dynamic(
@@ -32,7 +33,6 @@ interface ProductItem {
   nameRu: string;
   nameUz: string;
   pricingRuleType: CalcRuleType;
-  supportsPerSash: boolean;
   minWidthCm: number;
   minHeightCm: number;
   maxWidthCm: number;
@@ -116,9 +116,6 @@ function ConfiguratorContent() {
   const fabrics = currentProduct?.productFabrics.filter(({ fabric }) => fabric.isActive) ?? [];
   const fabricChoice = fabrics.find(({ fabric }) => fabric.id === selectedFabricId) ?? fabrics[0];
   const currentFabric = fabricChoice?.fabric;
-  const rate = currentProduct && currentFabric
-    ? fabricRate(currentProduct.slug, currentFabric, fabricChoice.overridePricePerSqmUzs)
-    : 0;
   const compatible = currentProduct?.optionCompatibility.filter(({ option }) => option.isActive) ?? [];
   const mechanisms = compatible.filter(({ option }) => option.group === "MECHANISM");
   const mountTypes = compatible.filter(({ option }) => option.group === "MOUNTING");
@@ -140,18 +137,19 @@ function ConfiguratorContent() {
     heightCm >= currentProduct.minHeightCm && heightCm <= currentProduct.maxHeightCm
   );
 
+  const tariff = useMemo(() => currentProduct && fabricChoice
+    ? fabricPricing(currentProduct, fabricChoice.fabric, fabricChoice.overridePricePerSqmUzs)
+    : null, [currentProduct, fabricChoice]);
+
   const calc = useMemo(() => {
-    if (!currentProduct || !currentFabric) return null;
+    if (!tariff || !dimensionsValid) return null;
     return calculateWindow({
       windowLabel,
-      ruleType: currentProduct.pricingRuleType,
-      pricePerSqmUzs: rate,
-      plisseUpToHalfUzs: currentFabric.plisseUpToHalfUzs,
-      plisseUpToOneUzs: currentFabric.plisseUpToOneUzs,
+      ...tariff,
       optionsCostUzs,
       sashes,
     });
-  }, [currentProduct, currentFabric, windowLabel, optionsCostUzs, rate, sashes]);
+  }, [tariff, dimensionsValid, windowLabel, optionsCostUzs, sashes]);
 
   const handleAddSash = () => {
     setSashes((prev) => [
@@ -180,7 +178,7 @@ function ConfiguratorContent() {
   };
 
   const handleAddToCart = () => {
-    if (!currentProduct || !currentFabric || !dimensionsValid) return;
+    if (!currentProduct || !currentFabric || !tariff || !calc) return;
     addWindow({
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       windowLabel,
@@ -194,7 +192,7 @@ function ConfiguratorContent() {
       fabricNameUz: currentFabric.nameUz,
       fabricSku: currentFabric.retailSource ? "" : currentFabric.sku,
       fabricColorHex: currentFabric.colorHex,
-      pricePerSqmUzs: rate,
+      pricePerSqmUzs: tariff.pricePerSqmUzs,
       optionsCostUzs,
       plisseUpToHalfUzs: currentFabric.plisseUpToHalfUzs,
       plisseUpToOneUzs: currentFabric.plisseUpToOneUzs,
@@ -307,51 +305,9 @@ function ConfiguratorContent() {
                 <div className="mt-2 text-3xl font-bold text-slate-900 tabular-nums">
                   {calc.totalUzs.toLocaleString("ru-RU")} UZS
                 </div>
-                {!!currentFabric?.retailSource && currentProduct?.pricingRuleType !== "PLISSE" && <p className="mt-1 text-xs text-slate-500">
-                  {locale === "ru" ? "Ориентир по прайсу и правилам площади. Итог подтверждает менеджер." : "Prays va maydon qoidalari bo‘yicha taxminiy hisob. Yakuniy summani menejer tasdiqlaydi."}
-                </p>}
-                <dl className="mt-4 space-y-1.5 text-xs text-slate-600">
-                  <div className="flex justify-between">
-                    <dt>
-                      {locale === "ru" ? "Фактическая площадь:" : "Haqiqiy maydon:"}
-                    </dt>
-                    <dd className="font-semibold tabular-nums">
-                      {calc.totalActualSqm.toFixed(2)} m²
-                    </dd>
-                  </div>
-                  <div className="flex justify-between">
-                    <dt>
-                      {locale === "ru" ? "Расчётная площадь:" : "Hisobiy maydon:"}
-                    </dt>
-                    <dd className="font-semibold tabular-nums">
-                      {calc.totalBillableSqm.toFixed(2)} m²
-                    </dd>
-                  </div>
-                  <div className="flex justify-between">
-                    <dt>{locale === "ru" ? "Тариф ткани:" : "Mato tarifi:"}</dt>
-                    <dd className="font-semibold tabular-nums">
-                      {currentProduct?.pricingRuleType === "PLISSE" && currentFabric?.plisseUpToHalfUzs
-                        ? `${locale === "ru" ? "от" : "dan"} ${currentFabric.plisseUpToHalfUzs.toLocaleString("ru-RU")} UZS/${locale === "ru" ? "створка" : "tabaqa"}`
-                        : `${rate.toLocaleString("ru-RU")} UZS${currentFabric?.retailSource ? "" : "/m²"}`}
-                    </dd>
-                  </div>
-                  {optionsCostUzs > 0 && (
-                    <div className="flex justify-between">
-                      <dt>{locale === "ru" ? "Опции:" : "Qo‘shimcha opsiyalar:"}</dt>
-                      <dd className="font-semibold tabular-nums">
-                        +{optionsCostUzs.toLocaleString("ru-RU")} UZS
-                      </dd>
-                    </div>
-                  )}
-                </dl>
-
-                {calc.requiresManagerReview && (
-                  <div className="mt-3 rounded-lg bg-amber-50 p-2.5 text-xs text-amber-800">
-                    {locale === "ru"
-                      ? "Площадь Плиссе в пограничном диапазоне — потребуется проверка менеджера."
-                      : "Plisse maydoni chegaraviy oraliqda — menejer tekshiruvi talab etiladi."}
-                  </div>
-                )}
+                <div className="mt-4 text-slate-600">
+                  <WindowPriceBreakdown {...calc} locale={locale} perSash={calc.ruleType !== "COMMON_RAIL"} />
+                </div>
 
                 <button
                   type="button"
@@ -404,7 +360,7 @@ function ConfiguratorContent() {
                 const product = products.find(({ id }) => id === e.target.value);
                 if (!product) return;
                 setSelectedProductId(product.id);
-                setSashes((previous) => product.supportsPerSash ? previous : previous.slice(0, 1));
+                setSashes((previous) => product.pricingRuleType === "COMMON_RAIL" ? previous.slice(0, 1) : previous);
               }}
               className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
             >
@@ -420,11 +376,11 @@ function ConfiguratorContent() {
           <div className="rounded-2xl border border-slate-200 bg-white p-5">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-bold text-slate-900">
-                {currentProduct?.supportsPerSash
+                {currentProduct && currentProduct.pricingRuleType !== "COMMON_RAIL"
                   ? (locale === "ru" ? "Размеры створок (см)" : "Tabalar o‘lchami (sm)")
                   : (locale === "ru" ? "Общие размеры (см)" : "Umumiy o‘lcham (sm)")}
               </h2>
-              {currentProduct?.supportsPerSash && <button
+              {currentProduct && currentProduct.pricingRuleType !== "COMMON_RAIL" && <button
                 type="button"
                 onClick={handleAddSash}
                 className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200"
@@ -501,14 +457,15 @@ function ConfiguratorContent() {
               onChange={(e) => setSelectedFabricId(e.target.value)}
               className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
             >
-              {currentProduct && fabrics.map(({ fabric: f, overridePricePerSqmUzs }) => (
-                <option key={f.id} value={f.id}>
-                  {locale === "ru" ? f.nameRu : f.nameUz} —{" "}
-                  {currentProduct.pricingRuleType === "PLISSE" && f.plisseUpToHalfUzs
-                    ? `${locale === "ru" ? "от" : "dan"} ${f.plisseUpToHalfUzs.toLocaleString("ru-RU")} UZS/${locale === "ru" ? "створка" : "tabaqa"}`
-                    : `${fabricRate(currentProduct.slug, f, overridePricePerSqmUzs).toLocaleString("ru-RU")} UZS${f.retailSource ? "" : "/m²"}`}
-                </option>
-              ))}
+              {currentProduct && fabrics.map(({ fabric: f, overridePricePerSqmUzs }) => {
+                const price = fabricPricing(currentProduct, f, overridePricePerSqmUzs);
+                if (!price) return null;
+                return <option key={f.id} value={f.id}>
+                  {locale === "ru" ? f.nameRu : f.nameUz} · {price.ruleType === "PLISSE"
+                    ? `${formatUzs(price.plisseUpToHalfUzs)} / ${formatUzs(price.plisseUpToOneUzs)} UZS`
+                    : `${formatUzs(price.pricePerSqmUzs)} UZS/m²`}
+                </option>;
+              })}
             </select>
             {!currentFabric && currentProduct && <Link href={`/measure?product=${currentProduct.id}`} className="mt-2 inline-block text-sm underline">
               {locale === "ru" ? "Цена по запросу — связаться с замерщиком" : "Narx so‘rov bo‘yicha — o‘lchovga ariza"}

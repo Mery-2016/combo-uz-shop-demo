@@ -21,23 +21,25 @@ export interface CatalogCard {
 }
 
 const PAGE_SIZE = 12;
-const effectiveRate = Prisma.sql`COALESCE(
-  CASE WHEN p."pricingRuleType" = 'PLISSE' THEN NULLIF(f."plisseUpToHalfUzs", 0) END,
-  pf."overridePricePerSqmUzs",
-  CASE WHEN p."slug" LIKE '%cassette%' THEN NULLIF(f."cassettePricePerSqmUzs", 0)
-       WHEN p."slug" LIKE '%mini%' THEN NULLIF(f."miniPricePerSqmUzs", 0) END,
-  f."pricePerSqmUzs")`;
+const cassetteOrMini = Prisma.sql`CASE
+  WHEN c.slug IN ('cassette', 'mini') THEN c.slug
+  ELSE substring(p.slug FROM '(?:^|-)(cassette|mini)(?:-|$)')
+END`;
+const effectiveRate = Prisma.sql`CASE p."pricingRuleType"
+  WHEN 'PLISSE' THEN CASE WHEN f."plisseUpToOneUzs" > 0 THEN f."plisseUpToHalfUzs" END
+  WHEN 'COMMON_RAIL' THEN COALESCE(pf."overridePricePerSqmUzs", f."pricePerSqmUzs")
+  WHEN 'CASSETTE_MINI' THEN CASE (${cassetteOrMini})
+    WHEN 'cassette' THEN COALESCE(pf."overridePricePerSqmUzs", f."cassettePricePerSqmUzs")
+    WHEN 'mini' THEN COALESCE(pf."overridePricePerSqmUzs", f."miniPricePerSqmUzs")
+  END
+END`;
 
 export async function listCatalogCards({ category, colorGroup, dimout, maxPrice, search, page }: {
   category: string | null; colorGroup: string | null; dimout: DimoutLevel | null; maxPrice: number | null; search: string; page: number;
 }) {
   const filters = [
     Prisma.sql`f."isActive" AND p."isActive" AND c."isActive"`,
-    Prisma.sql`(f."retailSource" IS NULL OR CASE
-      WHEN p."pricingRuleType" = 'PLISSE' THEN f."plisseUpToHalfUzs" > 0 AND f."plisseUpToOneUzs" > 0
-      WHEN p."slug" LIKE '%cassette%' THEN COALESCE(pf."overridePricePerSqmUzs", f."cassettePricePerSqmUzs") > 0
-      WHEN p."slug" LIKE '%mini%' THEN COALESCE(pf."overridePricePerSqmUzs", f."miniPricePerSqmUzs") > 0
-      ELSE TRUE END)`,
+    Prisma.sql`${effectiveRate} > 0`,
     ...(category ? [Prisma.sql`c.slug = ${category}`] : []),
     ...(colorGroup ? [Prisma.sql`f."colorGroup" = ${colorGroup}`] : []),
     ...(search ? [Prisma.sql`(strpos(lower(f."nameRu"), lower(${search})) > 0 OR

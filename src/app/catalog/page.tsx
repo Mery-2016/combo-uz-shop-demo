@@ -200,7 +200,7 @@ function CatalogContent() {
                     {f.pricePerSqmUzs.toLocaleString("ru-RU")}
                   </span>
                   <span className="text-xs font-medium text-slate-600">
-                    {f.pricePerSash ? (locale === "ru" ? "UZS/створка" : "UZS/tabaqa") : f.isRetail ? "UZS" : t.catalog.perSqm}
+                    {f.pricePerSash ? (locale === "ru" ? "UZS/створка" : "UZS/tabaqa") : t.catalog.perSqm}
                   </span>
                 </div>
               </div>

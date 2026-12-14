@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { DimoutLevel } from "@prisma/client";
 import { listCatalogCards } from "@/lib/catalog-query";
-import { hasFabricTariff } from "@/lib/calculator";
+import { fabricPricing } from "@/lib/calculator";
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
@@ -78,7 +78,7 @@ export async function GET(request: NextRequest) {
     products: products.map((product) => ({
       ...product,
       productFabrics: product.productFabrics.filter(({ fabric, overridePricePerSqmUzs }) =>
-        hasFabricTariff(product.slug, product.pricingRuleType, fabric, overridePricePerSqmUzs))
+        fabricPricing(product, fabric, overridePricePerSqmUzs))
         .map((link) => ({ ...link, fabric: publicFabric(link.fabric) })),
     })),
     fabrics: fabrics.map(publicFabric),

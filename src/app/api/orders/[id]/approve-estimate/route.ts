@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { buyerOrdersWhere } from "@/lib/order-access";
+import { requiresPlisseRecalculation } from "@/lib/calculator";
 
 export async function POST(
   request: NextRequest,
@@ -31,6 +32,7 @@ export async function POST(
         orderBy: [{ version: "desc" }, { createdAt: "desc" }],
       });
       if (estimate?.id !== estimateId || estimate.status !== "SENT_TO_BUYER") return null;
+      if (requiresPlisseRecalculation(estimate.snapshotJson)) return null;
 
       const est = await tx.estimate.update({
         where: { id: estimate.id },

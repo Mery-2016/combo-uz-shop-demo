@@ -6,6 +6,7 @@ import { ArrowRight, Ruler, Trash2 } from "lucide-react";
 import { useApp } from "@/components/AppProvider";
 import type { ConfigWindowItem } from "@/components/AppProvider";
 import { quoteCart, saveCartConfiguration, type CartQuote } from "@/lib/cart-configuration";
+import { WindowPriceBreakdown } from "@/components/WindowPriceBreakdown";
 
 export default function CartPage() {
   const { locale, windows, removeWindow, clearWindows } = useApp();
@@ -80,7 +81,7 @@ export default function CartPage() {
             return (
               <div
                 key={w.id}
-                className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 sm:flex-row sm:items-center"
+                className="grid gap-4 rounded-2xl border border-slate-200 bg-white p-5 sm:grid-cols-[minmax(0,1fr)_auto]"
               >
                 <div className="flex items-start gap-4">
                   <span
@@ -95,7 +96,6 @@ export default function CartPage() {
                       {locale === "ru" ? w.fabricNameRu : w.fabricNameUz}{w.fabricSku && ` (${w.fabricSku})`} ·{" "}
                       {w.sashes.length}{" "}
                       {locale === "ru" ? "ств." : "taba"}
-                      {c && ` · ${c.totalBillableSqm.toFixed(2)} m²`}
                     </p>
                   </div>
                 </div>
@@ -113,6 +113,9 @@ export default function CartPage() {
                     <Trash2 className="h-4 w-4" />
                   </button>
                 </div>
+                {c && <div className="text-slate-700 sm:col-span-2">
+                  <WindowPriceBreakdown {...c} locale={locale} perSash={c.ruleType !== "COMMON_RAIL"} />
+                </div>}
               </div>
             );
           })}
@@ -132,9 +135,6 @@ export default function CartPage() {
               : currentPricing.unavailable
                 ? (ru ? "В корзине есть недоступная позиция. Уберите старое окно и добавьте модель из каталога снова." : "Savatda mavjud bo‘lmagan buyum bor. Uni olib tashlang va modelni katalogdan qayta qo‘shing.")
                 : (ru ? "Не удалось получить актуальный расчёт. Обновите страницу." : "Joriy hisob yuklanmadi. Sahifani yangilang.")}</p>}
-            {quote?.requiresManagerReview && <p className="mt-3 text-sm text-amber-800" role="status">
-              {ru ? "Пограничную площадь плиссе проверит менеджер." : "Plisse uchun chegaraviy maydonni menejer tekshiradi."}
-            </p>}
             {quote && <div className="mt-6 flex flex-wrap gap-3">
               <Link href="/measure?review=1" className="inline-flex flex-1 items-center justify-center rounded-xl bg-slate-900 px-5 py-3 text-sm font-bold text-white">
                 {locale === "ru" ? "Оформить по моим размерам" : "O‘lchamlarim bilan rasmiylashtirish"}

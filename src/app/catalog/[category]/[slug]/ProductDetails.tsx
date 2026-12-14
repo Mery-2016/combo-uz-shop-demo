@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import type { Prisma } from "@prisma/client";
 import { useApp } from "@/components/AppProvider";
-import { fabricRate, formatUzs } from "@/lib/calculator";
+import { fabricPricing, formatUzs } from "@/lib/calculator";
 import { WindowPreview2D } from "@/components/WindowPreview2D";
 
 type CatalogProduct = Prisma.ProductGetPayload<{ include: {
@@ -20,6 +20,7 @@ export function ProductDetails({ product, initialFabric }: { product: CatalogPro
   const [selection, setSelection] = useState(initialFabric ?? "");
   const choice = product.productFabrics.find(({ fabric }) => fabric.id === selection) ?? product.productFabrics[0];
   const fabric = choice?.fabric;
+  const tariff = choice ? fabricPricing(product, choice.fabric, choice.overridePricePerSqmUzs) : null;
   const model = ru ? product.nameRu : product.nameUz;
   const query = new URLSearchParams({ product: product.id, ...(fabric ? { fabric: fabric.id } : {}) });
   const shade = fabric && ({
@@ -61,11 +62,11 @@ export function ProductDetails({ product, initialFabric }: { product: CatalogPro
               <p className="font-semibold">{ru ? fabric.nameRu : fabric.nameUz}</p>
               <p className="text-sm text-slate-600">{fabric.collection}{!fabric.retailSource && ` · ${fabric.sku}`}{fabric.dimoutLevel && ` · ${shade}`}</p>
               {(fabric.isDemo || (product.isDemo && !fabric.retailSource)) && <p className="text-sm font-semibold text-amber-800">{t.catalog.demoBadge}</p>}
-              <p className="text-lg font-bold">
-                {fabric.plisseUpToHalfUzs != null
-                  ? `${ru ? "от" : "dan"} ${formatUzs(fabric.plisseUpToHalfUzs)} UZS / ${ru ? "створка" : "tabaqa"}`
-                  : `${formatUzs(fabricRate(product.slug, fabric, choice.overridePricePerSqmUzs))} UZS${fabric.retailSource ? "" : "/m²"}`}
-              </p>
+              {tariff?.ruleType === "PLISSE" ? <dl className="space-y-1 text-sm">
+                <div className="flex flex-wrap justify-between gap-x-4"><dt>{ru ? "Площадь менее 0,5 м²" : "Maydon 0,5 m² dan kichik"}</dt><dd>{formatUzs(tariff.plisseUpToHalfUzs)} UZS/{ru ? "створка" : "tabaqa"}</dd></div>
+                <div className="flex flex-wrap justify-between gap-x-4"><dt>{ru ? "От 0,5 до 1 м² включительно" : "0,5 dan 1 m² gacha, 1 m² ham kiradi"}</dt><dd>{formatUzs(tariff.plisseUpToOneUzs)} UZS/{ru ? "створка" : "tabaqa"}</dd></div>
+                <div className="flex flex-wrap justify-between gap-x-4"><dt>{ru ? "Свыше 1 м²" : "1 m² dan katta"}</dt><dd>{formatUzs(tariff.pricePerSqmUzs)} UZS/m²</dd></div>
+              </dl> : tariff && <p className="text-lg font-bold">{formatUzs(tariff.pricePerSqmUzs)} UZS/m²</p>}
               {fabric.retailSource && <p className="text-xs text-slate-600">{ru ? "Цена из прайса. Итог подтверждает менеджер." : "Narx praysdan olingan. Yakuniy summani menejer tasdiqlaydi."}</p>}
             </div>
           )}

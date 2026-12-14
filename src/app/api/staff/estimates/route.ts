@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { requireRole } from "@/lib/auth";
-import { calculateOrder, fabricRate, hasFabricTariff, type SashInput, type WindowCalcInput } from "@/lib/calculator";
+import { calculateOrder, fabricPricing, type SashInput, type WindowCalcInput } from "@/lib/calculator";
 import { computeServerPrepaymentUzs } from "@/lib/doo-payments";
 import { logDemoEvent } from "@/lib/demo-integrations";
 
@@ -21,7 +21,7 @@ export async function POST(request: NextRequest) {
       where: { id: orderId },
       include: {
         lead: true,
-        items: { where: { estimateId: null }, include: { product: true, fabric: true } },
+        items: { where: { estimateId: null } },
       },
     });
 
@@ -33,7 +33,14 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Not assigned to you" }, { status: 403 });
     }
 
-    // Build calculation windows from seller input or existing order items
+    const windows = rawWindows.length ? rawWindows : order.items.map((item) => ({
+      windowLabel: item.windowLabel, productId: item.productId, fabricId: item.fabricId,
+      optionsCostUzs: item.optionsCostUzs, sashes: item.dimensionsJson,
+    }));
+    if (!windows.length) {
+      return NextResponse.json({ error: "Provide dimensions and product to create an estimate" }, { status: 400 });
+    }
+
     const calcInputs: WindowCalcInput[] = [];
     const resolvedItems: Array<{
       windowLabel: string;
@@ -44,87 +51,31 @@ export async function POST(request: NextRequest) {
       sashes: Array<{ widthCm: number; heightCm: number }>;
     }> = [];
 
-    if (rawWindows.length > 0) {
-      for (let i = 0; i < rawWindows.length; i++) {
-        const w = rawWindows[i];
-        const pair = await prisma.productFabric.findUnique({
-          where: { productId_fabricId: { productId: String(w.productId), fabricId: String(w.fabricId) } },
-          include: { product: true, fabric: true },
-        });
-        if (!pair?.product.isActive || !pair.fabric.isActive ||
-          !hasFabricTariff(pair.product.slug, pair.product.pricingRuleType, pair.fabric, pair.overridePricePerSqmUzs)) {
-          return NextResponse.json(
-            { error: "Invalid product or fabric in estimate" },
-            { status: 400 }
-          );
-        }
-
-        const { product, fabric } = pair;
-        const pricePerSqmUzs = fabricRate(product.slug, fabric, pair.overridePricePerSqmUzs);
-        const optionsCostUzs = Number(w.optionsCostUzs ?? 0);
-
-        const sashes: SashInput[] = Array.isArray(w.sashes) && w.sashes.length > 0
-          ? w.sashes.map((s: { widthCm: number; heightCm: number }) => ({
-              widthCm: Number(s.widthCm),
-              heightCm: Number(s.heightCm),
-            }))
-          : [{ widthCm: Number(w.widthCm), heightCm: Number(w.heightCm) }];
-
-        if (!Number.isInteger(optionsCostUzs) || optionsCostUzs < 0 || (!product.supportsPerSash && sashes.length !== 1) || sashes.some(({ widthCm, heightCm }) =>
-          !Number.isInteger(widthCm) || !Number.isInteger(heightCm) ||
-          widthCm < product.minWidthCm || widthCm > product.maxWidthCm ||
-          heightCm < product.minHeightCm || heightCm > product.maxHeightCm
-        )) {
-          return NextResponse.json({ error: "Invalid dimensions or option cost" }, { status: 400 });
-        }
-
-        calcInputs.push({
-          windowLabel: String(w.windowLabel ?? `Окно ${i + 1}`),
-          ruleType: product.pricingRuleType,
-          pricePerSqmUzs,
-          plisseUpToHalfUzs: fabric.plisseUpToHalfUzs,
-          plisseUpToOneUzs: fabric.plisseUpToOneUzs,
-          optionsCostUzs,
-          sashes,
-        });
-
-        resolvedItems.push({
-          windowLabel: String(w.windowLabel ?? `Окно ${i + 1}`),
-          productId: product.id,
-          fabricId: fabric.id,
-          pricePerSqmUzs,
-          optionsCostUzs,
-          sashes,
-        });
+    for (const [index, window] of windows.entries()) {
+      const pair = await prisma.productFabric.findUnique({
+        where: { productId_fabricId: { productId: String(window.productId), fabricId: String(window.fabricId) } },
+        include: { product: { include: { category: true } }, fabric: true },
+      });
+      const tariff = pair && fabricPricing(pair.product, pair.fabric, pair.overridePricePerSqmUzs);
+      if (!pair?.product.isActive || !pair.product.category.isActive || !pair.fabric.isActive || !tariff) {
+        return NextResponse.json({ error: "Invalid product or fabric in estimate" }, { status: 400 });
       }
-    } else if (order.items.length > 0) {
-      for (const item of order.items) {
-        const dims = Array.isArray(item.dimensionsJson)
-          ? (item.dimensionsJson as Array<{ widthCm: number; heightCm: number }>)
-          : [{ widthCm: 100, heightCm: 100 }];
-        calcInputs.push({
-          windowLabel: item.windowLabel,
-          ruleType: item.product.pricingRuleType,
-          pricePerSqmUzs: item.pricePerSqmUzs,
-          plisseUpToHalfUzs: item.fabric.plisseUpToHalfUzs,
-          plisseUpToOneUzs: item.fabric.plisseUpToOneUzs,
-          optionsCostUzs: item.optionsCostUzs,
-          sashes: dims.map((d) => ({ widthCm: d.widthCm, heightCm: d.heightCm })),
-        });
-        resolvedItems.push({
-          windowLabel: item.windowLabel,
-          productId: item.productId,
-          fabricId: item.fabricId,
-          pricePerSqmUzs: item.pricePerSqmUzs,
-          optionsCostUzs: item.optionsCostUzs,
-          sashes: dims.map((d) => ({ widthCm: d.widthCm, heightCm: d.heightCm })),
-        });
+
+      const { product, fabric } = pair;
+      const optionsCostUzs = Number(window.optionsCostUzs ?? 0);
+      const sashes: SashInput[] = Array.isArray(window.sashes)
+        ? window.sashes.map((sash: SashInput) => ({ widthCm: Number(sash?.widthCm), heightCm: Number(sash?.heightCm) }))
+        : [{ widthCm: Number(window.widthCm), heightCm: Number(window.heightCm) }];
+      if (!Number.isInteger(optionsCostUzs) || optionsCostUzs < 0 || !sashes.length ||
+          (tariff.ruleType === "COMMON_RAIL" && sashes.length !== 1) ||
+          sashes.some(({ widthCm, heightCm }) => !Number.isInteger(widthCm) || !Number.isInteger(heightCm) ||
+            widthCm < product.minWidthCm || widthCm > product.maxWidthCm ||
+            heightCm < product.minHeightCm || heightCm > product.maxHeightCm)) {
+        return NextResponse.json({ error: "Invalid dimensions or option cost" }, { status: 400 });
       }
-    } else {
-      return NextResponse.json(
-        { error: "Provide dimensions and product to create an estimate" },
-        { status: 400 }
-      );
+      const windowLabel = String(window.windowLabel ?? `Окно ${index + 1}`);
+      calcInputs.push({ ...tariff, windowLabel, optionsCostUzs, sashes });
+      resolvedItems.push({ windowLabel, productId: product.id, fabricId: fabric.id, pricePerSqmUzs: tariff.pricePerSqmUzs, optionsCostUzs, sashes });
     }
 
     const orderCalc = calculateOrder(calcInputs);

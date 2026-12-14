@@ -1,4 +1,5 @@
 import type { ConfigWindowItem } from "@/components/AppProvider";
+import type { WindowCalcResult } from "./calculator";
 
 async function submitCart(windows: ConfigWindowItem[], fields: { title?: string; quoteOnly?: true }, signal?: AbortSignal) {
   const result = await fetch("/api/configurations", {
@@ -21,8 +22,7 @@ async function submitCart(windows: ConfigWindowItem[], fields: { title?: string;
 
 export interface CartQuote {
   estimatedTotalUzs: number;
-  requiresManagerReview: boolean;
-  windows: { totalActualSqm: number; totalBillableSqm: number; subtotalUzs: number }[];
+  windows: (Pick<WindowCalcResult, "totalActualSqm" | "totalBillableSqm" | "optionsCostUzs" | "sashes" | "ruleType"> & { subtotalUzs: number })[];
 }
 
 export async function quoteCart(windows: ConfigWindowItem[], signal: AbortSignal): Promise<CartQuote> {

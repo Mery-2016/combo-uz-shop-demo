@@ -22,7 +22,7 @@ interface Product {
   maxWidthCm: number;
   minHeightCm: number;
   maxHeightCm: number;
-  productFabrics: { fabric: { id: string; nameRu: string; sku: string } }[];
+  productFabrics: { fabric: { id: string; nameRu: string; sku: string | null } }[];
 }
 
 const field = "mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm";
@@ -104,7 +104,7 @@ export function EstimateEditor({ orderId, status, windows, products, percent }: 
               <label className="text-sm">Ткань
                 <select className={field} required value={item.fabricId} onChange={(e) => update(index, { fabricId: e.target.value })}>
                   <option value="">Выберите ткань</option>
-                  {product?.productFabrics.map(({ fabric }) => <option key={fabric.id} value={fabric.id}>{fabric.sku} · {fabric.nameRu}</option>)}
+                  {product?.productFabrics.map(({ fabric }) => <option key={fabric.id} value={fabric.id}>{fabric.sku && `${fabric.sku} · `}{fabric.nameRu}</option>)}
                 </select>
               </label>
             </div>

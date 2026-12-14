@@ -5,57 +5,69 @@ export interface SashInput {
   heightCm: number;
 }
 
-export function hasFabricTariff(productSlug: string, rule: PricingRuleType, fabric: {
-  retailSource?: unknown; cassettePricePerSqmUzs?: number | null; miniPricePerSqmUzs?: number | null;
-  plisseUpToHalfUzs?: number | null; plisseUpToOneUzs?: number | null;
-}, override?: number | null): boolean {
-  if (!fabric.retailSource) return true;
-  if (rule === "PLISSE") return !!fabric.plisseUpToHalfUzs && !!fabric.plisseUpToOneUzs;
-  if (override != null) return true;
-  if (productSlug.includes("cassette")) return !!fabric.cassettePricePerSqmUzs;
-  if (productSlug.includes("mini")) return !!fabric.miniPricePerSqmUzs;
-  return true;
-}
-
-export function fabricRate(
-  productSlug: string,
-  fabric: { pricePerSqmUzs: number; cassettePricePerSqmUzs?: number | null; miniPricePerSqmUzs?: number | null },
-  override?: number | null,
-): number {
-  if (override != null) return override;
-  if (productSlug.includes("cassette") && fabric.cassettePricePerSqmUzs) return fabric.cassettePricePerSqmUzs;
-  if (productSlug.includes("mini") && fabric.miniPricePerSqmUzs) return fabric.miniPricePerSqmUzs;
-  return fabric.pricePerSqmUzs;
-}
-
-export interface WindowCalcInput {
-  windowLabel: string;
-  ruleType: PricingRuleType;
+type FabricPricing = {
   pricePerSqmUzs: number;
-  /** Optional fixed Plisse tiers from official COMBO.UZ price list (when available) */
+  cassettePricePerSqmUzs?: number | null;
+  miniPricePerSqmUzs?: number | null;
   plisseUpToHalfUzs?: number | null;
   plisseUpToOneUzs?: number | null;
-  optionsCostUzs?: number;
-  sashes: SashInput[];
+};
+
+type WindowTariff = {
+  ruleType: "COMMON_RAIL" | "CASSETTE_MINI";
+  pricePerSqmUzs: number;
+} | {
+  ruleType: "PLISSE";
+  pricePerSqmUzs: number;
+  plisseUpToHalfUzs: number;
+  plisseUpToOneUzs: number;
+};
+
+export function isConfirmedTariff(value: number | null | undefined): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
 }
 
-export interface SashCalcResult {
+export function requiresPlisseRecalculation(snapshot: unknown): boolean {
+  return (snapshot as { calc?: { requiresManagerReview?: boolean } } | null)?.calc?.requiresManagerReview === true;
+}
+
+export function fabricPricing(
+  product: { slug: string; pricingRuleType: PricingRuleType; category: { slug: string } },
+  fabric: FabricPricing,
+  override?: number | null,
+): WindowTariff | null {
+  const ruleType = product.pricingRuleType;
+  if (ruleType === "PLISSE") {
+    const { plisseUpToHalfUzs, plisseUpToOneUzs } = fabric;
+    if (!isConfirmedTariff(plisseUpToHalfUzs) || !isConfirmedTariff(plisseUpToOneUzs)) return null;
+    return { ruleType, pricePerSqmUzs: plisseUpToOneUzs, plisseUpToHalfUzs, plisseUpToOneUzs };
+  }
+
+  if (ruleType === "COMMON_RAIL") {
+    const rate = override ?? fabric.pricePerSqmUzs;
+    return isConfirmedTariff(rate) ? { ruleType, pricePerSqmUzs: rate } : null;
+  }
+
+  const category = product.category.slug;
+  const type = category === "cassette" || category === "mini"
+    ? category : product.slug.match(/(?:^|-)(cassette|mini)(?:-|$)/)?.[1];
+  if (!type) return null;
+  const rate = override ?? (type === "cassette" ? fabric.cassettePricePerSqmUzs : fabric.miniPricePerSqmUzs);
+  return isConfirmedTariff(rate) ? { ruleType, pricePerSqmUzs: rate } : null;
+}
+
+export type WindowCalcInput = WindowTariff & {
+  windowLabel: string;
+  optionsCostUzs?: number;
+  sashes: SashInput[];
+};
+
+export interface SashCalcResult extends SashInput {
   index: number;
-  widthCm: number;
-  heightCm: number;
   actualSqm: number;
   billableSqm: number;
-  ruleNoteCode:
-    | "COMMON_RAIL_MIN_1"
-    | "COMMON_RAIL_ACTUAL"
-    | "CASSETTE_MINI_MIN_1"
-    | "CASSETTE_MINI_ACTUAL"
-    | "PLISSE_UP_TO_049"
-    | "PLISSE_050_TO_099"
-    | "PLISSE_ACTUAL_GE_1"
-    | "PLISSE_INTERMEDIATE_MANAGER";
-  requiresManagerReview: boolean;
-  pricePerSqmUzs: number;
+  tariffUnit: "PIECE" | "SQM";
+  tariffUzs: number;
   subtotalUzs: number;
 }
 
@@ -68,7 +80,6 @@ export interface WindowCalcResult {
   optionsCostUzs: number;
   fabricSubtotalUzs: number;
   totalUzs: number;
-  requiresManagerReview: boolean;
 }
 
 export interface OrderCalcResult {
@@ -77,198 +88,69 @@ export interface OrderCalcResult {
   totalBillableSqm: number;
   totalOptionsUzs: number;
   totalUzs: number;
-  requiresManagerReview: boolean;
 }
 
-function roundSqm(val: number): number {
-  return Math.round(val * 10000) / 10000;
+const CM2_PER_M2 = 10000;
+
+export function roundSqm(value: number): number {
+  return Math.round(value * CM2_PER_M2) / CM2_PER_M2;
 }
 
-export function calculateSash(
-  sash: SashInput,
-  index: number,
-  ruleType: PricingRuleType,
-  pricePerSqmUzs: number,
-  plisseUpToHalfUzs?: number | null,
-  plisseUpToOneUzs?: number | null
-): SashCalcResult {
-  const widthCm = Math.max(1, Number(sash.widthCm) || 0);
-  const heightCm = Math.max(1, Number(sash.heightCm) || 0);
-  const actualSqm = roundSqm((widthCm * heightCm) / 10000);
-
-  if (ruleType === "PLISSE") {
-    // Intermediate open intervals (0.49, 0.50) and (0.99, 1.00), e.g. 0.495 or 0.995 m²
-    const isIntermediateHalf = actualSqm > 0.49 && actualSqm < 0.5;
-    const isIntermediateOne = actualSqm > 0.99 && actualSqm < 1.0;
-
-    if (isIntermediateHalf || isIntermediateOne) {
-      // Until owner approves exact rounding rule, assign conservative billable estimate and flag for manager review
-      const conservativeBillable = isIntermediateHalf ? 0.5 : 1.0;
-      const subtotalUzs = isIntermediateHalf
-        ? plisseUpToHalfUzs ?? Math.round(conservativeBillable * pricePerSqmUzs)
-        : plisseUpToOneUzs ?? Math.round(conservativeBillable * pricePerSqmUzs);
-
-      return {
-        index,
-        widthCm,
-        heightCm,
-        actualSqm,
-        billableSqm: conservativeBillable,
-        ruleNoteCode: "PLISSE_INTERMEDIATE_MANAGER",
-        requiresManagerReview: true,
-        pricePerSqmUzs,
-        subtotalUzs,
-      };
-    }
-
-    if (actualSqm <= 0.49) {
-      const billableSqm = 0.5;
-      const subtotalUzs =
-        plisseUpToHalfUzs && plisseUpToHalfUzs > 0
-          ? plisseUpToHalfUzs
-          : Math.round(billableSqm * pricePerSqmUzs);
-
-      return {
-        index,
-        widthCm,
-        heightCm,
-        actualSqm,
-        billableSqm,
-        ruleNoteCode: "PLISSE_UP_TO_049",
-        requiresManagerReview: false,
-        pricePerSqmUzs,
-        subtotalUzs,
-      };
-    }
-
-    if (actualSqm >= 0.5 && actualSqm <= 0.99) {
-      const billableSqm = 1.0;
-      const subtotalUzs =
-        plisseUpToOneUzs && plisseUpToOneUzs > 0
-          ? plisseUpToOneUzs
-          : Math.round(billableSqm * pricePerSqmUzs);
-
-      return {
-        index,
-        widthCm,
-        heightCm,
-        actualSqm,
-        billableSqm,
-        ruleNoteCode: "PLISSE_050_TO_099",
-        requiresManagerReview: false,
-        pricePerSqmUzs,
-        subtotalUzs,
-      };
-    }
-
-    // actualSqm >= 1.0
-    const rate =
-      plisseUpToOneUzs && plisseUpToOneUzs > 0 ? plisseUpToOneUzs : pricePerSqmUzs;
-    return {
-      index,
-      widthCm,
-      heightCm,
-      actualSqm,
-      billableSqm: actualSqm,
-      ruleNoteCode: "PLISSE_ACTUAL_GE_1",
-      requiresManagerReview: false,
-      pricePerSqmUzs: rate,
-      subtotalUzs: Math.round(actualSqm * rate),
-    };
+function calculateSash(sash: SashInput, index: number, tariff: WindowTariff): SashCalcResult {
+  const { widthCm, heightCm } = sash;
+  const actualArea = widthCm * heightCm;
+  const actualSqm = actualArea / CM2_PER_M2;
+  if (tariff.ruleType === "PLISSE" && actualArea <= CM2_PER_M2) {
+    const belowHalf = actualArea < CM2_PER_M2 / 2;
+    const tariffUzs = belowHalf ? tariff.plisseUpToHalfUzs : tariff.plisseUpToOneUzs;
+    return { ...sash, index, actualSqm, billableSqm: belowHalf ? 0.5 : 1, tariffUnit: "PIECE", tariffUzs, subtotalUzs: tariffUzs };
   }
 
-  if (ruleType === "CASSETTE_MINI") {
-    const isMin = actualSqm <= 1.0;
-    const billableSqm = isMin ? 1.0 : actualSqm;
-    return {
-      index,
-      widthCm,
-      heightCm,
-      actualSqm,
-      billableSqm,
-      ruleNoteCode: isMin ? "CASSETTE_MINI_MIN_1" : "CASSETTE_MINI_ACTUAL",
-      requiresManagerReview: false,
-      pricePerSqmUzs,
-      subtotalUzs: Math.round(billableSqm * pricePerSqmUzs),
-    };
-  }
-
-  // COMMON_RAIL
-  const isMin = actualSqm < 1.0;
-  const billableSqm = isMin ? 1.0 : actualSqm;
-  return {
-    index,
-    widthCm,
-    heightCm,
-    actualSqm,
-    billableSqm,
-    ruleNoteCode: isMin ? "COMMON_RAIL_MIN_1" : "COMMON_RAIL_ACTUAL",
-    requiresManagerReview: false,
-    pricePerSqmUzs,
-    subtotalUzs: Math.round(billableSqm * pricePerSqmUzs),
-  };
+  const billableSqm = tariff.ruleType === "PLISSE" ? actualSqm : Math.max(1, actualSqm);
+  const tariffUzs = tariff.pricePerSqmUzs;
+  return { ...sash, index, actualSqm, billableSqm, tariffUnit: "SQM", tariffUzs, subtotalUzs: Math.round(billableSqm * tariffUzs) };
 }
 
 export function calculateWindow(input: WindowCalcInput): WindowCalcResult {
-  const sashesToCalc =
-    input.ruleType === "COMMON_RAIL"
-      ? [input.sashes[0] ?? { widthCm: 100, heightCm: 100 }]
-      : input.sashes.length > 0
-      ? input.sashes
-      : [{ widthCm: 100, heightCm: 100 }];
+  if (!isConfirmedTariff(input.pricePerSqmUzs) ||
+      (input.ruleType === "PLISSE" && (!isConfirmedTariff(input.plisseUpToHalfUzs) || !isConfirmedTariff(input.plisseUpToOneUzs)))) {
+    throw new RangeError("Confirmed tariff is required");
+  }
+  if (input.sashes.length === 0 || (input.ruleType === "COMMON_RAIL" && input.sashes.length !== 1) ||
+      input.sashes.some(({ widthCm, heightCm }) => !Number.isSafeInteger(widthCm) || widthCm <= 0 || !Number.isSafeInteger(heightCm) || heightCm <= 0)) {
+    throw new RangeError("Valid product dimensions are required");
+  }
 
-  const sashResults = sashesToCalc.map((sash, idx) =>
-    calculateSash(
-      sash,
-      idx,
-      input.ruleType,
-      input.pricePerSqmUzs,
-      input.plisseUpToHalfUzs,
-      input.plisseUpToOneUzs
-    )
-  );
-
-  const totalActualSqm = roundSqm(
-    sashResults.reduce((acc, item) => acc + item.actualSqm, 0)
-  );
-  const totalBillableSqm = roundSqm(
-    sashResults.reduce((acc, item) => acc + item.billableSqm, 0)
-  );
-  const fabricSubtotalUzs = sashResults.reduce((acc, item) => acc + item.subtotalUzs, 0);
+  const sashes = input.sashes.map((sash, index) => calculateSash(sash, index, input));
   const optionsCostUzs = Math.max(0, Math.round(input.optionsCostUzs ?? 0));
-  const requiresManagerReview = sashResults.some((item) => item.requiresManagerReview);
-
+  const fabricSubtotalUzs = sashes.reduce((sum, sash) => sum + sash.subtotalUzs, 0);
   return {
     windowLabel: input.windowLabel,
     ruleType: input.ruleType,
-    sashes: sashResults,
-    totalActualSqm,
-    totalBillableSqm,
+    sashes,
+    totalActualSqm: roundSqm(sashes.reduce((sum, sash) => sum + sash.actualSqm, 0)),
+    totalBillableSqm: roundSqm(sashes.reduce((sum, sash) => sum + sash.billableSqm, 0)),
     optionsCostUzs,
     fabricSubtotalUzs,
     totalUzs: fabricSubtotalUzs + optionsCostUzs,
-    requiresManagerReview,
   };
 }
 
-export function calculateOrder(windows: WindowCalcInput[]): OrderCalcResult {
-  const windowResults = windows.map(calculateWindow);
+export function calculateOrder(input: WindowCalcInput[]): OrderCalcResult {
+  const windows = input.map(calculateWindow);
   return {
-    windows: windowResults,
-    totalActualSqm: roundSqm(
-      windowResults.reduce((acc, w) => acc + w.totalActualSqm, 0)
-    ),
-    totalBillableSqm: roundSqm(
-      windowResults.reduce((acc, w) => acc + w.totalBillableSqm, 0)
-    ),
-    totalOptionsUzs: windowResults.reduce((acc, w) => acc + w.optionsCostUzs, 0),
-    totalUzs: windowResults.reduce((acc, w) => acc + w.totalUzs, 0),
-    requiresManagerReview: windowResults.some((w) => w.requiresManagerReview),
+    windows,
+    totalActualSqm: roundSqm(windows.reduce((sum, w) => sum + w.totalActualSqm, 0)),
+    totalBillableSqm: roundSqm(windows.reduce((sum, w) => sum + w.totalBillableSqm, 0)),
+    totalOptionsUzs: windows.reduce((sum, w) => sum + w.optionsCostUzs, 0),
+    totalUzs: windows.reduce((sum, w) => sum + w.totalUzs, 0),
   };
 }
 
 export function formatUzs(amount: number): string {
-  return new Intl.NumberFormat("ru-RU", {
-    maximumFractionDigits: 0,
-  }).format(Math.round(amount));
+  return new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 0 }).format(amount);
+}
+
+export function formatSqm(area: number, locale: "ru" | "uz-Latn"): string {
+  return new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 4 }).format(area);
 }

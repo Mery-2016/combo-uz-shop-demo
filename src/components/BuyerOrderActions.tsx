@@ -7,6 +7,7 @@ import { useApp } from "./AppProvider";
 import { formatUzs } from "@/lib/calculator";
 import { orderStatusLabels } from "@/lib/order-labels";
 import type { OrderStatus, PaymentStatus } from "@prisma/client";
+import { WindowPriceBreakdown, type SashPriceLine } from "./WindowPriceBreakdown";
 
 const button = "inline-block rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50";
 const secondary = "rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold disabled:opacity-50";
@@ -16,7 +17,10 @@ export function BuyerOrderActions({ order, checkout = false }: {
     id: string; orderNumber: string; status: OrderStatus; finalTotalUzs: number;
     initialTotal: number;
     estimate: { id: string; version: number; totalUzs: number; prepaymentUzs: number; prepaymentPercent: number; notes: string | null } | null;
-    lines: { id: string; windowLabel: string; lineTotalUzs: number; dimensions: { widthCm: number; heightCm: number }[] }[];
+    lines: {
+      id: string; windowLabel: string; lineTotalUzs: number; totalActualSqm: number; totalBillableSqm: number;
+      optionsCostUzs: number; perSash: boolean; sashes: SashPriceLine[];
+    }[];
     payments: { id: string; amountUzs: number; status: PaymentStatus }[];
   };
   checkout?: boolean;
@@ -63,19 +67,21 @@ export function BuyerOrderActions({ order, checkout = false }: {
             {ru ? "Предварительный расчёт" : "Dastlabki hisob"} <strong>{formatUzs(order.initialTotal)} UZS</strong>
           </p>
         )}
+        {estimate && <h2 className="font-semibold">{ru ? "Смета" : "Smeta"} №{estimate.version}</h2>}
+        {order.lines.length > 0 && (
+          <ul className="space-y-3">
+            {order.lines.map((line) => (
+              <li key={line.id} className="space-y-2 rounded-lg border border-slate-200 p-3">
+                <div className="flex flex-wrap justify-between gap-x-4 text-sm font-semibold">
+                  <span>{line.windowLabel}</span><span>{formatUzs(line.lineTotalUzs)} UZS</span>
+                </div>
+                <WindowPriceBreakdown {...line} locale={locale} />
+              </li>
+            ))}
+          </ul>
+        )}
         {estimate ? (
           <>
-            <h2 className="font-semibold">{ru ? "Смета" : "Smeta"} №{estimate.version}</h2>
-            {!!order.lines.length && (
-              <ul className="divide-y divide-slate-100 text-sm">
-                {order.lines.map((line) => (
-                  <li key={line.id} className="flex flex-wrap justify-between gap-2 py-2">
-                    <span>{line.windowLabel} <span className="text-slate-600">{line.dimensions.map(({ widthCm, heightCm }) => `${widthCm} × ${heightCm}`).join(", ")} {ru ? "см" : "sm"}</span></span>
-                    <span>{formatUzs(line.lineTotalUzs)} UZS</span>
-                  </li>
-                ))}
-              </ul>
-            )}
             {estimate.notes && <p className="whitespace-pre-wrap text-sm">{estimate.notes}</p>}
             <dl className="space-y-2 border-t border-slate-200 pt-3 text-sm">
               <div className="flex flex-wrap justify-between gap-x-4"><dt>{ru ? "Итого по смете" : "Smeta bo‘yicha jami"}</dt><dd className="font-semibold">{formatUzs(estimate.totalUzs)} UZS</dd></div>

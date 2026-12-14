@@ -77,13 +77,22 @@ assert(miniSamples.cards.length > 0 && miniSamples.cards.every((card) => card.pr
 const plisse = catalog.products.find(({ pricingRuleType }) => pricingRuleType === "PLISSE");
 assert(plisse);
 const plisseSample = plisse.productFabrics[0].fabric;
-const { configuration: plisseConfig } = await guest("/api/configurations", { body: { windows: [{
-  label: "MVP Plisse", productId: plisse.id, fabricId: plisseSample.id, sashes: [{ widthCm: 45, heightCm: 110 }],
-}] }, status: 201 });
-assert.equal(plisseConfig.requiresManagerReview, true);
+const plisseWindow = {
+  label: "MVP Plisse", productId: plisse.id, fabricId: plisseSample.id, sashes: [
+    { widthCm: 45, heightCm: 110 }, { widthCm: 50, heightCm: 100 }, { widthCm: 50, heightCm: 199 },
+    { widthCm: 100, heightCm: 100 }, { widthCm: 120, heightCm: 150 },
+  ],
+};
+const plisseQuote = await guest("/api/configurations", { body: { windows: [plisseWindow], quoteOnly: true } });
+assert.deepEqual(plisseQuote.windows[0].sashes.map(({ actualSqm }) => actualSqm), [0.495, 0.5, 0.995, 1, 1.8]);
+assert.deepEqual(plisseQuote.windows[0].sashes.map(({ billableSqm }) => billableSqm), [0.5, 1, 1, 1, 1.8]);
+assert.deepEqual(plisseQuote.windows[0].sashes.map(({ subtotalUzs }) => subtotalUzs), [
+  plisseSample.plisseUpToHalfUzs, plisseSample.plisseUpToOneUzs, plisseSample.plisseUpToOneUzs,
+  plisseSample.plisseUpToOneUzs, Math.round(plisseSample.plisseUpToOneUzs * 1.8),
+]);
 if (retail) {
   const priceCases = [
-    { slug: "day-night-mini", category: "mini", widths: [50, 50], total: (f) => f.miniPricePerSqmUzs * 2 },
+    { slug: "day-night-mini", category: "mini", widths: [50, 50, 50], total: (f) => f.miniPricePerSqmUzs * 3 },
     { slug: "rollo-cassette", category: "cassette", widths: [50], total: (f) => f.cassettePricePerSqmUzs },
     { slug: "plisse-standard", category: "plisse", widths: [40, 60, 120], total: (f) => f.plisseUpToHalfUzs + f.plisseUpToOneUzs + Math.round(f.plisseUpToOneUzs * 1.2) },
   ];
@@ -117,9 +126,10 @@ const window = {
   sashes: [{ widthCm: 120, heightCm: 150 }],
 };
 
-const { configuration } = await guest("/api/configurations", { body: { windows: [window] }, status: 201 });
+const { configuration } = await guest("/api/configurations", { body: { windows: [window, plisseWindow] }, status: 201 });
 assert(configuration.estimatedTotalUzs > 0);
-if (retail) assert.equal(configuration.estimatedTotalUzs, Math.round(fabric.pricePerSqmUzs * 1.8));
+assert.equal(configuration.requiresManagerReview, false);
+if (retail) assert.equal(configuration.estimatedTotalUzs, Math.round(fabric.pricePerSqmUzs * 1.8) + plisseQuote.estimatedTotalUzs);
 assert.equal(configuration.windows[0].optionsCostUzs, mechanism?.priceDeltaUzs ?? 0);
 const leadData = { name: "MVP Smoke Test", phone: "+998900000000", cityType: "TASHKENT", agreedTerms: true };
 await outsider("/api/leads", { body: { ...leadData, linkedConfigurationId: configuration.id }, status: 404 });
@@ -129,10 +139,11 @@ await outsider(`/orders/${order.id}`, { status: 404 });
 assert.match(await seller("/staff/leads"), new RegExp(order.orderNumber));
 assert.match(await seller(`/staff/orders/${order.id}`), /Подготовить смету/);
 
-const estimateData = { orderId: order.id, prepaymentPercent: 50, windows: [{
-  ...window, windowLabel: window.label, optionsCostUzs: configuration.windows[0].optionsCostUzs,
-}] };
-const first = await seller("/api/staff/estimates", { body: estimateData, status: 201 });
+const estimateData = { orderId: order.id, prepaymentPercent: 50, windows: [window, plisseWindow].map((item, index) => ({
+  ...item, windowLabel: item.label, optionsCostUzs: configuration.windows[index].optionsCostUzs,
+})) };
+const first = await seller("/api/staff/estimates", { body: { orderId: order.id, prepaymentPercent: 50 }, status: 201 });
+assert.equal(first.estimate.totalUzs, configuration.estimatedTotalUzs);
 const { estimate } = await seller("/api/staff/estimates", { body: estimateData, status: 201 });
 assert.equal(estimate.totalUzs, configuration.estimatedTotalUzs);
 assert.equal(estimate.prepaymentUzs, Math.round(estimate.totalUzs / 2));
@@ -141,7 +152,11 @@ await guest(approve, { body: { estimateId: first.estimate.id }, status: 409 });
 await guest(`/checkout/${estimate.id}`, { status: 404 });
 await guest(approve, { body: { estimateId: estimate.id } });
 await seller("/api/staff/estimates", { body: estimateData, status: 409 });
-assert.match(await guest(`/checkout/${estimate.id}`), /DOO PAYMENTS/);
+const checkout = await guest(`/checkout/${estimate.id}`);
+assert.match(checkout, /DOO PAYMENTS/);
+assert.match(checkout, /Haqiqiy maydon/);
+assert.match(checkout, /Hisobiy maydon/);
+assert.match(checkout, /0[,.]495/);
 await seller("/api/payments/doo/create", { body: { estimateId: estimate.id }, status: 409 });
 const priceChange = { fabricId: fabric.id, pricePerSqmUzs: fabric.pricePerSqmUzs + 1000, reason: "MVP smoke audit" };
 await seller("/api/admin/pricing", { body: priceChange, status: 403 });
