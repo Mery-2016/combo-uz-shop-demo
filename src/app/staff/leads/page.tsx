@@ -27,7 +27,7 @@ export default async function StaffLeadsPage() {
                 <span className="text-sm text-slate-600">{orderStatusLabels[status].ru}</span>
               </div>
               <p className="mt-1 text-sm text-slate-600">
-                {[lead?.phone, lead?.preferredProduct?.nameRu, lead?.preferredFabric?.sku, lead?.reviewOnly ? "Проверка размеров" : lead?.noMeasurementsYet ? "Замер без размеров" : "Контрольный замер"].filter(Boolean).join(" · ")}
+                {[lead?.phone, lead?.preferredProduct?.nameRu, lead?.preferredFabric?.nameRu, lead?.reviewOnly ? "Проверка размеров" : lead?.noMeasurementsYet ? "Замер без размеров" : "Контрольный замер"].filter(Boolean).join(" · ")}
               </p>
             </Link>
           </li>

@@ -5,6 +5,7 @@ import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import type { CityType } from "@prisma/client";
 import { logDemoEvent } from "@/lib/demo-integrations";
+import { calculateWindow, fabricRate, hasFabricTariff } from "@/lib/calculator";
 
 const GUEST_COOKIE = "combo_guest_token";
 
@@ -60,12 +61,32 @@ export async function POST(request: NextRequest) {
         },
         include: {
           windows: {
-            include: { fabric: true, sashes: { orderBy: { sortOrder: "asc" } } },
+            include: {
+              fabric: true, product: { include: { category: true, optionCompatibility: true, productFabrics: true } },
+              mountingOption: true, mechanismOption: true, controlSideOption: true,
+              sashes: { orderBy: { sortOrder: "asc" } },
+            },
             orderBy: { sortOrder: "asc" },
           },
         },
       });
       if (!linkedConfig) return NextResponse.json({ error: "Configuration not found" }, { status: 404 });
+      const outdated = linkedConfig.windows.some((window) => {
+        const { product, fabric } = window;
+        const link = product.productFabrics.find(({ fabricId }) => fabricId === fabric.id);
+        if (!product.isActive || !product.category.isActive || !fabric.isActive || !link ||
+          !hasFabricTariff(product.slug, product.pricingRuleType, fabric, link.overridePricePerSqmUzs)) return true;
+        const options = [window.mountingOption, window.mechanismOption, window.controlSideOption].filter((option) => option !== null);
+        if (options.some((option) => !option.isActive || !product.optionCompatibility.some(({ optionId }) => optionId === option.id))) return true;
+        const quote = calculateWindow({
+          windowLabel: window.label, ruleType: product.pricingRuleType,
+          pricePerSqmUzs: fabricRate(product.slug, fabric, link.overridePricePerSqmUzs),
+          plisseUpToHalfUzs: fabric.plisseUpToHalfUzs, plisseUpToOneUzs: fabric.plisseUpToOneUzs,
+          optionsCostUzs: options.reduce((sum, option) => sum + option.priceDeltaUzs, 0), sashes: window.sashes,
+        });
+        return window.subtotalUzs !== quote.totalUzs;
+      });
+      if (outdated) return NextResponse.json({ error: "Configuration pricing changed" }, { status: 409 });
       preferredProductId = linkedConfig.windows[0]?.productId ?? null;
       preferredFabricId = linkedConfig.windows[0]?.fabricId ?? null;
     } else if (preferredFabricId) {

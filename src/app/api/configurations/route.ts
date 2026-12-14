@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import crypto from "crypto";
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
-import { calculateWindow, fabricRate, type SashInput } from "@/lib/calculator";
+import { calculateWindow, fabricRate, hasFabricTariff, type SashInput } from "@/lib/calculator";
 
 const GUEST_COOKIE = "combo_guest_token";
 
@@ -65,11 +65,8 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const user = await getCurrentUser();
-    const guestToken = await getOrCreateGuestToken();
-
     const rawWindows = Array.isArray(body.windows) ? body.windows : [];
-    if (rawWindows.length === 0) {
+    if (rawWindows.length === 0 || rawWindows.length > 50) {
       return NextResponse.json(
         { error: "At least one window is required" },
         { status: 400 }
@@ -86,7 +83,7 @@ export async function POST(request: NextRequest) {
       const w = rawWindows[wIdx];
       const product = await prisma.product.findUnique({
         where: { id: String(w.productId) },
-        include: { optionCompatibility: { include: { option: true } } },
+        include: { category: { select: { isActive: true } }, optionCompatibility: { include: { option: true } } },
       });
       const fabric = await prisma.fabric.findUnique({
         where: { id: String(w.fabricId) },
@@ -95,9 +92,10 @@ export async function POST(request: NextRequest) {
       const compatibleFabric = product && fabric && await prisma.productFabric.findUnique({
         where: { productId_fabricId: { productId: product.id, fabricId: fabric.id } },
       });
-      if (!product?.isActive || !fabric?.isActive || !compatibleFabric) {
+      if (!product?.isActive || !product.category.isActive || !fabric?.isActive || !compatibleFabric ||
+        !hasFabricTariff(product.slug, product.pricingRuleType, fabric, compatibleFabric.overridePricePerSqmUzs)) {
         return NextResponse.json(
-          { error: "Invalid product or fabric selected" },
+          { error: "Invalid product or fabric selected", windowIndex: wIdx },
           { status: 400 }
         );
       }
@@ -114,7 +112,7 @@ export async function POST(request: NextRequest) {
           : compatible.find(({ isDefault }) => isDefault))?.option;
       });
       if (selections.some(({ id, code }, index) => (id || code) && !selectedOptions[index])) {
-        return NextResponse.json({ error: "Selected option is incompatible with product" }, { status: 400 });
+        return NextResponse.json({ error: "Selected option is incompatible with product", windowIndex: wIdx }, { status: 400 });
       }
       const optionsCostUzs = selectedOptions.reduce(
         (sum, option) => sum + (option?.priceDeltaUzs ?? 0),
@@ -135,7 +133,7 @@ export async function POST(request: NextRequest) {
         widthCm < product.minWidthCm || widthCm > product.maxWidthCm ||
         heightCm < product.minHeightCm || heightCm > product.maxHeightCm
       )) {
-        return NextResponse.json({ error: "Window dimensions are outside product limits" }, { status: 400 });
+        return NextResponse.json({ error: "Window dimensions are outside product limits", windowIndex: wIdx }, { status: 400 });
       }
 
       const calc = calculateWindow({
@@ -169,6 +167,12 @@ export async function POST(request: NextRequest) {
       });
     }
 
+    if (body.quoteOnly === true) return NextResponse.json({
+      estimatedTotalUzs, requiresManagerReview,
+      windows: computedWindows.map(({ totalActualSqm, totalBillableSqm, subtotalUzs }) => ({ totalActualSqm, totalBillableSqm, subtotalUzs })),
+    });
+    const user = await getCurrentUser();
+    const guestToken = await getOrCreateGuestToken();
     const saved = await prisma.savedConfiguration.create({
       data: {
         userId: user?.id ?? null,

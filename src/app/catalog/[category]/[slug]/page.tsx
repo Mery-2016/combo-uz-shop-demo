@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { ProductDetails } from "./ProductDetails";
+import { hasFabricTariff } from "@/lib/calculator";
 
 export default async function ProductPage({ params, searchParams }: {
   params: Promise<{ category: string; slug: string }>;
@@ -17,5 +18,8 @@ export default async function ProductPage({ params, searchParams }: {
     },
   });
   if (!product) notFound();
-  return <ProductDetails product={product} initialFabric={search.fabric} />;
+  const productFabrics = product.productFabrics.filter(({ fabric, overridePricePerSqmUzs }) =>
+    hasFabricTariff(product.slug, product.pricingRuleType, fabric, overridePricePerSqmUzs))
+    .map((link) => ({ ...link, fabric: { ...link.fabric, retailSource: link.fabric.retailSource ? { imported: true } : null } }));
+  return <ProductDetails product={{ ...product, productFabrics }} initialFabric={search.fabric} />;
 }

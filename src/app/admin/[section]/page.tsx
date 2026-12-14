@@ -74,7 +74,7 @@ function ProductFields({ item, categories }: { item?: Product; categories: Choic
     <Field name="maxHeightCm" label="Макс. высота, см" type="number" value={item?.maxHeightCm ?? 300} required />
     <Field name="boxDepthMm" label="Глубина короба, мм" type="number" value={item?.boxDepthMm} />
     <Field name="wallProjectionMm" label="Выступ, мм" type="number" value={item?.wallProjectionMm} />
-    <Field name="basePricePerSqmUzs" label="Базовый тариф, UZS" type="number" value={item?.basePricePerSqmUzs} required />
+    <Field name="basePricePerSqmUzs" label="Базовый тариф, UZS, если известен" type="number" value={item?.basePricePerSqmUzs} />
     <Field name="reason" label="Причина изменения правила или тарифа" />
     <Check name="isActive" label="Видна в каталоге" checked={item?.isActive ?? true} />
     <Check name="isDemo" label="Демо-модель" checked={item?.isDemo ?? true} />
@@ -83,16 +83,16 @@ function ProductFields({ item, categories }: { item?: Product; categories: Choic
 
 function FabricFields({ item, products }: { item?: Fabric; products: Choices }) {
   return <AdminForm kind="fabric" id={item?.id}>
-    <Field name="sku" label="Артикул" value={item?.sku} required /><Names item={item} />
+    <Field name="sku" label={item?.retailSource ? "Внутренний код позиции" : "Артикул"} value={item?.sku} required /><Names item={item} />
     <Field name="collection" label="Коллекция" value={item?.collection} required />
     <Field name="colorHex" label="Цвет" type="color" value={item?.colorHex ?? "#cbd5e1"} />
     <Field name="colorGroup" label="Группа цвета" value={item?.colorGroup} required />
-    <Select name="dimoutLevel" label="Затемнение" value={item?.dimoutLevel ?? "DIMOUT"} choices={dimout} />
-    <Field name="pricePerSqmUzs" label="Тариф за м², UZS" type="number" value={item?.pricePerSqmUzs} required />
+    <Select name="dimoutLevel" label="Затемнение" value={item?.dimoutLevel} choices={dimout} empty="Не указано" />
+    <Field name="pricePerSqmUzs" label={item?.plisseUpToOneUzs ? "Основной тариф для систем без ступеней, UZS/м²" : "Тариф для общего карниза, UZS/м²"} type="number" value={item?.pricePerSqmUzs} required />
     <Field name="cassettePricePerSqmUzs" label="Кассетные, UZS/м²" type="number" value={item?.cassettePricePerSqmUzs} />
     <Field name="miniPricePerSqmUzs" label="Мини, UZS/м²" type="number" value={item?.miniPricePerSqmUzs} />
     <Field name="plisseUpToHalfUzs" label="Плиссе до 0,5 м², UZS" type="number" value={item?.plisseUpToHalfUzs} />
-    <Field name="plisseUpToOneUzs" label="Плиссе до 1 м², UZS" type="number" value={item?.plisseUpToOneUzs} />
+    <Field name="plisseUpToOneUzs" label="Плиссе до 1 м² и тариф за м² свыше 1 м², UZS" type="number" value={item?.plisseUpToOneUzs} />
     {!item && <Select name="linkProductId" label="Добавить к модели" choices={products} empty="Выберите модель" />}
     <Field name="reason" label="Причина изменения тарифа" />
     <Check name="isActive" label="Видна в каталоге" checked={item?.isActive ?? true} />

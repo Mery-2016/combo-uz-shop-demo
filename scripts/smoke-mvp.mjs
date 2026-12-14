@@ -4,6 +4,7 @@ import { existsSync } from "node:fs";
 // Run against a local instance connected to a disposable, seeded PostgreSQL schema.
 const base = new URL(process.argv[2] ?? "http://localhost:3100");
 const local = ["localhost", "127.0.0.1", "[::1]"].includes(base.hostname);
+const retail = process.env.COMBO_RETAIL_TEST === "1";
 assert(local || (base.protocol === "https:" && /^combo-uz-shop-demo(?:-[a-z0-9-]+)?\.vercel\.app$/.test(base.hostname)), "Use an isolated local instance or the COMBO demo deployment");
 if (!local && existsSync("mvp-demo-credentials.txt")) process.loadEnvFile("mvp-demo-credentials.txt");
 function credentials(role) {
@@ -56,10 +57,12 @@ for (const section of ["catalog", "fabrics", "options", "pricing", "media", "tra
 
 const catalog = await guest("/api/catalog");
 assert.equal(catalog.categories.length, 12);
-assert.equal(catalog.fabrics.length, 20);
+assert.equal(catalog.fabrics.length, retail ? 90 : 20);
+const categoriesWithPrices = new Set(["day-night", "rollo", "double", "roman", "tulle", "plisse", "cassette", "mini"]);
 for (const category of catalog.categories) {
   const listing = await guest(`/api/catalog?view=cards&category=${category.slug}`);
-  assert(listing.cards.length, `Catalog category ${category.slug} is populated`);
+  if (!retail || categoriesWithPrices.has(category.slug)) assert(listing.cards.length, `Catalog category ${category.slug} is populated`);
+  else assert.equal(listing.cards.length, 0);
   assert(listing.cards.every((card) => card.categorySlug === category.slug));
 }
 const firstCatalogPage = await guest("/api/catalog?view=cards&page=1");
@@ -78,10 +81,32 @@ const { configuration: plisseConfig } = await guest("/api/configurations", { bod
   label: "MVP Plisse", productId: plisse.id, fabricId: plisseSample.id, sashes: [{ widthCm: 45, heightCm: 110 }],
 }] }, status: 201 });
 assert.equal(plisseConfig.requiresManagerReview, true);
+if (retail) {
+  const priceCases = [
+    { slug: "day-night-mini", category: "mini", widths: [50, 50], total: (f) => f.miniPricePerSqmUzs * 2 },
+    { slug: "rollo-cassette", category: "cassette", widths: [50], total: (f) => f.cassettePricePerSqmUzs },
+    { slug: "plisse-standard", category: "plisse", widths: [40, 60, 120], total: (f) => f.plisseUpToHalfUzs + f.plisseUpToOneUzs + Math.round(f.plisseUpToOneUzs * 1.2) },
+  ];
+  for (const { slug, category, widths, total } of priceCases) {
+    const product = catalog.products.find((item) => item.slug === slug);
+    const fabric = product?.productFabrics[0]?.fabric;
+    assert(fabric);
+    const listing = await guest(`/api/catalog?view=cards&category=${category}&q=${encodeURIComponent(fabric.nameRu)}`);
+    assert(listing.cards.some((card) => card.id === fabric.id && card.productId === product.id && card.sku === null));
+    const sashes = widths.map((widthCm) => ({ widthCm, heightCm: 100 }));
+    const data = { windows: [{ productId: product.id, fabricId: fabric.id, sashes }] };
+    const quote = await guest("/api/configurations", { body: { ...data, quoteOnly: true } });
+    assert.equal(quote.estimatedTotalUzs, total(fabric));
+    const saved = await guest("/api/configurations", { body: data, status: 201 });
+    assert.equal(saved.configuration.estimatedTotalUzs, total(fabric));
+    assert.equal(saved.configuration.estimatedTotalUzs, quote.windows[0].subtotalUzs);
+  }
+}
 const product = catalog.products.find(({ pricingRuleType }) => pricingRuleType === "COMMON_RAIL");
 assert(product, "The seed must contain a common-rail product");
 const fabric = product.productFabrics[0].fabric;
-const mechanism = product.optionCompatibility.find(({ option }) => option.group === "MECHANISM" && option.priceDeltaUzs > 0)?.option;
+if (retail) assert.match(await guest(`/catalog/day-night/${product.slug}?fabric=${fabric.id}`), /UZS/);
+const mechanism = product.optionCompatibility.find(({ option }) => option.isActive && option.group === "MECHANISM" && option.priceDeltaUzs > 0)?.option;
 const window = {
   label: "MVP Smoke Window",
   productId: product.id,
@@ -94,6 +119,7 @@ const window = {
 
 const { configuration } = await guest("/api/configurations", { body: { windows: [window] }, status: 201 });
 assert(configuration.estimatedTotalUzs > 0);
+if (retail) assert.equal(configuration.estimatedTotalUzs, Math.round(fabric.pricePerSqmUzs * 1.8));
 assert.equal(configuration.windows[0].optionsCostUzs, mechanism?.priceDeltaUzs ?? 0);
 const leadData = { name: "MVP Smoke Test", phone: "+998900000000", cityType: "TASHKENT", agreedTerms: true };
 await outsider("/api/leads", { body: { ...leadData, linkedConfigurationId: configuration.id }, status: 404 });
@@ -119,12 +145,18 @@ assert.match(await guest(`/checkout/${estimate.id}`), /DOO PAYMENTS/);
 await seller("/api/payments/doo/create", { body: { estimateId: estimate.id }, status: 409 });
 const priceChange = { fabricId: fabric.id, pricePerSqmUzs: fabric.pricePerSqmUzs + 1000, reason: "MVP smoke audit" };
 await seller("/api/admin/pricing", { body: priceChange, status: 403 });
-try {
-  await admin("/api/admin/pricing", { body: priceChange });
-  assert.match(await admin("/admin/pricing"), /MVP smoke audit/);
-  assert.equal((await guest("/api/orders")).orders[0].finalTotalUzs, estimate.totalUzs);
-} finally {
-  await admin("/api/admin/pricing", { body: { ...priceChange, pricePerSqmUzs: fabric.pricePerSqmUzs, reason: "MVP smoke reset" } });
+if (!retail || local) {
+  try {
+    await admin("/api/admin/pricing", { body: priceChange });
+    assert.match(await admin("/admin/pricing"), /MVP smoke audit/);
+    assert.equal((await guest("/api/orders")).orders[0].finalTotalUzs, estimate.totalUzs);
+    if (retail) {
+      const refreshed = await guest("/api/configurations", { body: { windows: [window], quoteOnly: true } });
+      assert.equal(refreshed.estimatedTotalUzs, Math.round((fabric.pricePerSqmUzs + 1000) * 1.8));
+    }
+  } finally {
+    await admin("/api/admin/pricing", { body: { ...priceChange, pricePerSqmUzs: fabric.pricePerSqmUzs, reason: "MVP smoke reset" } });
+  }
 }
 
 const paymentPath = "/api/payments/doo/create";
@@ -163,4 +195,4 @@ assert.equal(assigned.noMeasurementsYet, true);
 assert.equal(assigned.cityType, "REGION");
 assert.equal(assigned.preferredFabricId, fabric.id);
 assert.equal(assigned.preferredProductId, product.id);
-console.log("Demo smoke passed: 12 categories, 20 samples, catalog pagination and tariffs, Plisse review, role isolation, nine admin pages, audited pricing, immutable approved estimate, payment decline/retry/webhook replay, fulfillment, isolated notifications, and measurement with/without dimensions.");
+console.log(retail ? "Retail smoke passed: 90 entries, filters, printed prices, common/cassette/mini/Plisse, cart quote, role isolation, estimates and test checkout." : "Demo smoke passed: catalog, role isolation, admin pricing, test payment and fulfillment.");

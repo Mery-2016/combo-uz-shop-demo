@@ -1,11 +1,12 @@
 import type { ConfigWindowItem } from "@/components/AppProvider";
 
-export async function saveCartConfiguration(windows: ConfigWindowItem[], title: string): Promise<string> {
+async function submitCart(windows: ConfigWindowItem[], fields: { title?: string; quoteOnly?: true }, signal?: AbortSignal) {
   const result = await fetch("/api/configurations", {
     method: "POST",
+    signal,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      title,
+      ...fields,
       windows: windows.map((window) => ({
         label: window.windowLabel, productId: window.productId, fabricId: window.fabricId,
         mechanismCode: window.mechanismCode, mountTypeCode: window.mountTypeCode,
@@ -15,6 +16,23 @@ export async function saveCartConfiguration(windows: ConfigWindowItem[], title: 
       })),
     }),
   });
-  if (!result.ok) throw new Error("Configuration could not be saved");
-  return (await result.json()).configuration.id;
+  return result;
+}
+
+export interface CartQuote {
+  estimatedTotalUzs: number;
+  requiresManagerReview: boolean;
+  windows: { totalActualSqm: number; totalBillableSqm: number; subtotalUzs: number }[];
+}
+
+export async function quoteCart(windows: ConfigWindowItem[], signal: AbortSignal): Promise<CartQuote> {
+  const response = await submitCart(windows, { quoteOnly: true }, signal);
+  if (!response.ok) throw new Error(response.status === 400 ? "cart_unavailable" : "quote_unavailable");
+  return response.json();
+}
+
+export async function saveCartConfiguration(windows: ConfigWindowItem[], title: string): Promise<string> {
+  const response = await submitCart(windows, { title });
+  if (!response.ok) throw new Error("Configuration could not be saved");
+  return (await response.json()).configuration.id;
 }

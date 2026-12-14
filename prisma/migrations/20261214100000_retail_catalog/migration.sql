@@ -1,0 +1,4 @@
+ALTER TABLE "Fabric" ADD COLUMN "retailSource" JSONB,
+ALTER COLUMN "dimoutLevel" DROP NOT NULL;
+
+ALTER TABLE "Product" ALTER COLUMN "basePricePerSqmUzs" DROP NOT NULL;

@@ -56,7 +56,8 @@ function fabricFields(form: FormData) {
   if (!/^#[a-fA-F0-9]{6}$/.test(colorHex)) throw new FormError("Укажите цвет в формате #AABBCC.");
   return {
     ...names(form), sku: required(form, "sku", 80), collection: required(form, "collection"),
-    colorGroup: slug(form, "colorGroup"), colorHex, dimoutLevel: choose(form, "dimoutLevel", Object.values(DimoutLevel)),
+    colorGroup: slug(form, "colorGroup"), colorHex,
+    dimoutLevel: value(form, "dimoutLevel") ? choose(form, "dimoutLevel", Object.values(DimoutLevel)) : null,
     pricePerSqmUzs: number(form, "pricePerSqmUzs", 1)!,
     cassettePricePerSqmUzs: number(form, "cassettePricePerSqmUzs", 1, 2147483647, true),
     miniPricePerSqmUzs: number(form, "miniPricePerSqmUzs", 1, 2147483647, true),
@@ -114,7 +115,7 @@ export async function saveAdmin(_: FormState, form: FormData): Promise<FormState
         minWidthCm: number(form, "minWidthCm", 1, 1000)!, maxWidthCm: number(form, "maxWidthCm", 1, 1000)!,
         minHeightCm: number(form, "minHeightCm", 1, 1000)!, maxHeightCm: number(form, "maxHeightCm", 1, 1000)!,
         boxDepthMm: number(form, "boxDepthMm", 1, 2000, true), wallProjectionMm: number(form, "wallProjectionMm", 1, 2000, true),
-        basePricePerSqmUzs: number(form, "basePricePerSqmUzs", 1)!, pricingRuleType,
+        basePricePerSqmUzs: number(form, "basePricePerSqmUzs", 1, 2147483647, true), pricingRuleType,
         supportsPerSash: pricingRuleType !== "COMMON_RAIL", isDemo: form.has("isDemo"), isActive: form.has("isActive"),
       };
       if (data.minWidthCm > data.maxWidthCm || data.minHeightCm > data.maxHeightCm) throw new FormError("Минимальные размеры должны быть меньше максимальных.");

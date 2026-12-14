@@ -13,7 +13,7 @@ function MeasureContent() {
   const preferredFabricId = searchParams.get("fabric") ?? undefined;
   const preferredProductId = searchParams.get("product") ?? undefined;
   const savedConfigurationId = searchParams.get("configuration") ?? undefined;
-  const attachedWindows = preferredFabricId || savedConfigurationId ? [] : windows;
+  const attachedWindows = preferredFabricId || preferredProductId || savedConfigurationId ? [] : windows;
   const reviewOnly = searchParams.get("review") === "1" && (!!savedConfigurationId || attachedWindows.length > 0);
 
   const [customerName, setCustomerName] = useState("");
@@ -61,7 +61,11 @@ function MeasureContent() {
         }),
       });
       const data = await res.json();
-      if (!res.ok) {
+      if (res.status === 409) {
+        setError(locale === "ru"
+          ? "Цена или доступность изменилась. Откройте конфигуратор и соберите заявку заново."
+          : "Narx yoki mavjudlik o‘zgardi. Konfiguratorni ochib, arizani qayta tuzing.");
+      } else if (!res.ok) {
         throw new Error("Measurement request could not be submitted");
       } else {
         setSubmittedId(data.order.id);

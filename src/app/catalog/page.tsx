@@ -25,6 +25,7 @@ function CatalogContent() {
   const [color, setColor] = useState("");
   const [dimout, setDimout] = useState("");
   const [maxPrice, setMaxPrice] = useState("");
+  const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [page, setPage] = useState(1);
@@ -38,6 +39,7 @@ function CatalogContent() {
     if (color) params.set("color", color);
     if (dimout) params.set("dimout", dimout);
     if (maxPrice) params.set("maxPrice", maxPrice);
+    if (search.trim()) params.set("q", search.trim());
 
     const request = new AbortController();
     fetch(`/api/catalog?${params.toString()}`, { signal: request.signal })
@@ -53,7 +55,7 @@ function CatalogContent() {
       .catch(() => { if (!request.signal.aborted) setError(true); })
       .finally(() => { if (!request.signal.aborted) setLoading(false); });
     return () => request.abort();
-  }, [category, color, dimout, maxPrice, page]);
+  }, [category, color, dimout, maxPrice, search, page]);
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
@@ -135,6 +137,11 @@ function CatalogContent() {
         </div>
       </div>
 
+      <label className="mt-4 block text-sm font-medium">
+        {locale === "ru" ? "Поиск по коллекции или артикулу" : "Kolleksiya yoki artikul bo‘yicha qidiruv"}
+        <input type="search" maxLength={100} value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+          className="mt-1 block w-full max-w-lg rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm" />
+      </label>
       {/* Fabrics grid */}
       {loading ? (
         <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -173,8 +180,8 @@ function CatalogContent() {
                       </Link>
                       <p className="text-xs text-slate-600">{locale === "ru" ? f.productNameRu : f.productNameUz}</p>
                       <p className="text-xs text-slate-500">
-                        {t.catalog.collectionLabel}: {f.collection} ·{" "}
-                        {t.catalog.skuLabel}: {f.sku}
+                        {t.catalog.collectionLabel}: {f.collection}
+                        {f.sku && <> · {t.catalog.skuLabel}: {f.sku}</>}
                       </p>
                     </div>
                   </div>
@@ -193,7 +200,7 @@ function CatalogContent() {
                     {f.pricePerSqmUzs.toLocaleString("ru-RU")}
                   </span>
                   <span className="text-xs font-medium text-slate-600">
-                    {f.pricePerSash ? (locale === "ru" ? "UZS/створка" : "UZS/tabaqa") : t.catalog.perSqm}
+                    {f.pricePerSash ? (locale === "ru" ? "UZS/створка" : "UZS/tabaqa") : f.isRetail ? "UZS" : t.catalog.perSqm}
                   </span>
                 </div>
               </div>

@@ -5,6 +5,18 @@ export interface SashInput {
   heightCm: number;
 }
 
+export function hasFabricTariff(productSlug: string, rule: PricingRuleType, fabric: {
+  retailSource?: unknown; cassettePricePerSqmUzs?: number | null; miniPricePerSqmUzs?: number | null;
+  plisseUpToHalfUzs?: number | null; plisseUpToOneUzs?: number | null;
+}, override?: number | null): boolean {
+  if (!fabric.retailSource) return true;
+  if (rule === "PLISSE") return !!fabric.plisseUpToHalfUzs && !!fabric.plisseUpToOneUzs;
+  if (override != null) return true;
+  if (productSlug.includes("cassette")) return !!fabric.cassettePricePerSqmUzs;
+  if (productSlug.includes("mini")) return !!fabric.miniPricePerSqmUzs;
+  return true;
+}
+
 export function fabricRate(
   productSlug: string,
   fabric: { pricePerSqmUzs: number; cassettePricePerSqmUzs?: number | null; miniPricePerSqmUzs?: number | null },

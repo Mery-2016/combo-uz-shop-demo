@@ -27,7 +27,7 @@ export function ProductDetails({ product, initialFabric }: { product: CatalogPro
     DIMOUT: ru ? "Полузатемнение" : "Yarim qoraytirish",
     BLACKOUT: ru ? "Полное затемнение" : "To‘liq qoraytirish",
     DAY_NIGHT: ru ? "День и Ночь" : "Kun va Tun",
-  })[fabric.dimoutLevel];
+  })[fabric.dimoutLevel ?? "TULLE"];
 
   return (
     <section className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
@@ -59,13 +59,14 @@ export function ProductDetails({ product, initialFabric }: { product: CatalogPro
                 ))}
               </div>
               <p className="font-semibold">{ru ? fabric.nameRu : fabric.nameUz}</p>
-              <p className="text-sm text-slate-600">{fabric.collection} · {fabric.sku} · {shade}</p>
-              {(fabric.isDemo || product.isDemo) && <p className="text-sm font-semibold text-amber-800">{t.catalog.demoBadge}</p>}
+              <p className="text-sm text-slate-600">{fabric.collection}{!fabric.retailSource && ` · ${fabric.sku}`}{fabric.dimoutLevel && ` · ${shade}`}</p>
+              {(fabric.isDemo || (product.isDemo && !fabric.retailSource)) && <p className="text-sm font-semibold text-amber-800">{t.catalog.demoBadge}</p>}
               <p className="text-lg font-bold">
                 {fabric.plisseUpToHalfUzs != null
                   ? `${ru ? "от" : "dan"} ${formatUzs(fabric.plisseUpToHalfUzs)} UZS / ${ru ? "створка" : "tabaqa"}`
-                  : `${formatUzs(fabricRate(product.slug, fabric, choice.overridePricePerSqmUzs))} UZS/m²`}
+                  : `${formatUzs(fabricRate(product.slug, fabric, choice.overridePricePerSqmUzs))} UZS${fabric.retailSource ? "" : "/m²"}`}
               </p>
+              {fabric.retailSource && <p className="text-xs text-slate-600">{ru ? "Цена из прайса. Итог подтверждает менеджер." : "Narx praysdan olingan. Yakuniy summani menejer tasdiqlaydi."}</p>}
             </div>
           )}
           <dl className="space-y-2 text-sm">

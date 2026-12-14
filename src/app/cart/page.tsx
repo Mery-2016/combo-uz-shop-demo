@@ -1,18 +1,32 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Ruler, Trash2 } from "lucide-react";
 import { useApp } from "@/components/AppProvider";
-import { calculateWindow } from "@/lib/calculator";
-import { saveCartConfiguration } from "@/lib/cart-configuration";
-type CalcRuleType = Parameters<typeof calculateWindow>[0]["ruleType"];
+import type { ConfigWindowItem } from "@/components/AppProvider";
+import { quoteCart, saveCartConfiguration, type CartQuote } from "@/lib/cart-configuration";
 
 export default function CartPage() {
   const { locale, windows, removeWindow, clearWindows } = useApp();
   const [saving, setSaving] = useState(false);
   const [saveStatus, setSaveStatus] = useState<"success" | "error" | null>(null);
+  const [pricing, setPricing] = useState<{ windows: ConfigWindowItem[]; quote?: CartQuote; unavailable?: boolean }>();
   const ru = locale === "ru";
+  const currentPricing = pricing?.windows === windows ? pricing : undefined;
+  const quote = currentPricing?.quote;
+
+  useEffect(() => {
+    if (!windows.length) return;
+    const request = new AbortController();
+    quoteCart(windows, request.signal)
+      .then((quote) => setPricing({ windows, quote }))
+      .catch((error) => {
+        if (!request.signal.aborted) setPricing({ windows, unavailable: error.message === "cart_unavailable" });
+      });
+    return () => request.abort();
+  }, [windows]);
+
   async function save() {
     setSaving(true);
     setSaveStatus(null);
@@ -25,22 +39,6 @@ export default function CartPage() {
       setSaving(false);
     }
   }
-
-  const calculations = useMemo(() => {
-    return windows.map((w) =>
-      calculateWindow({
-        windowLabel: w.windowLabel,
-        ruleType: w.calcRuleType as CalcRuleType,
-        pricePerSqmUzs: w.pricePerSqmUzs,
-        optionsCostUzs: w.optionsCostUzs,
-        plisseUpToHalfUzs: w.plisseUpToHalfUzs,
-        plisseUpToOneUzs: w.plisseUpToOneUzs,
-        sashes: w.sashes,
-      })
-    );
-  }, [windows]);
-
-  const grandTotalUzs = calculations.reduce((sum, c) => sum + c.totalUzs, 0);
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
@@ -78,7 +76,7 @@ export default function CartPage() {
       ) : (
         <div className="mt-6 space-y-4">
           {windows.map((w, idx) => {
-            const c = calculations[idx];
+            const c = quote?.windows[idx];
             return (
               <div
                 key={w.id}
@@ -94,17 +92,17 @@ export default function CartPage() {
                       {w.windowLabel} — {locale === "ru" ? w.productNameRu : w.productNameUz}
                     </h2>
                     <p className="text-xs text-slate-500">
-                      {locale === "ru" ? w.fabricNameRu : w.fabricNameUz} ({w.fabricSku}) ·{" "}
+                      {locale === "ru" ? w.fabricNameRu : w.fabricNameUz}{w.fabricSku && ` (${w.fabricSku})`} ·{" "}
                       {w.sashes.length}{" "}
-                      {locale === "ru" ? "ств." : "taba"} ·{" "}
-                      {c.totalBillableSqm.toFixed(2)} m²
+                      {locale === "ru" ? "ств." : "taba"}
+                      {c && ` · ${c.totalBillableSqm.toFixed(2)} m²`}
                     </p>
                   </div>
                 </div>
 
                 <div className="flex items-center justify-between gap-4 sm:justify-end">
                   <div className="text-lg font-bold text-slate-900 tabular-nums">
-                    {c.totalUzs.toLocaleString("ru-RU")} UZS
+                    {c ? `${c.subtotalUzs.toLocaleString("ru-RU")} UZS` : "—"}
                   </div>
                   <button
                     type="button"
@@ -125,11 +123,19 @@ export default function CartPage() {
                 {locale === "ru" ? "Предварительный итог:" : "Dastlabki jami:"}
               </span>
               <span className="text-2xl font-bold text-slate-900 tabular-nums">
-                {grandTotalUzs.toLocaleString("ru-RU")} UZS
+                {quote ? `${quote.estimatedTotalUzs.toLocaleString("ru-RU")} UZS` : "—"}
               </span>
             </div>
 
-            <div className="mt-6 flex flex-wrap gap-3">
+            {!quote && <p role="status" className="mt-3 text-sm text-slate-600">{!currentPricing
+              ? (ru ? "Сверяем цены с каталогом…" : "Narxlar katalogdan tekshirilmoqda…")
+              : currentPricing.unavailable
+                ? (ru ? "В корзине есть недоступная позиция. Уберите старое окно и добавьте модель из каталога снова." : "Savatda mavjud bo‘lmagan buyum bor. Uni olib tashlang va modelni katalogdan qayta qo‘shing.")
+                : (ru ? "Не удалось получить актуальный расчёт. Обновите страницу." : "Joriy hisob yuklanmadi. Sahifani yangilang.")}</p>}
+            {quote?.requiresManagerReview && <p className="mt-3 text-sm text-amber-800" role="status">
+              {ru ? "Пограничную площадь плиссе проверит менеджер." : "Plisse uchun chegaraviy maydonni menejer tekshiradi."}
+            </p>}
+            {quote && <div className="mt-6 flex flex-wrap gap-3">
               <Link href="/measure?review=1" className="inline-flex flex-1 items-center justify-center rounded-xl bg-slate-900 px-5 py-3 text-sm font-bold text-white">
                 {locale === "ru" ? "Оформить по моим размерам" : "O‘lchamlarim bilan rasmiylashtirish"}
               </Link>
@@ -151,14 +157,14 @@ export default function CartPage() {
               >
                 {locale === "ru" ? "+ Добавить ещё окно" : "+ Yana deraza qo‘shish"}
               </Link>
-            </div>
-            <div className="mt-4 flex flex-wrap items-center gap-3 text-sm">
+            </div>}
+            {quote && <div className="mt-4 flex flex-wrap items-center gap-3 text-sm">
               <button type="button" disabled={saving} className="font-semibold underline disabled:opacity-50" onClick={save}>
                 {ru ? "Сохранить конфигурацию" : "Konfiguratsiyani saqlash"}
               </button>
               {saveStatus === "success" && <Link href="/orders" className="text-emerald-800 underline" role="status">{ru ? "Сохранено в «Мои заказы»" : "«Buyurtmalarim»ga saqlandi"}</Link>}
               {saveStatus === "error" && <span role="alert" className="text-red-700">{ru ? "Не удалось сохранить конфигурацию." : "Konfiguratsiya saqlanmadi."}</span>}
-            </div>
+            </div>}
           </div>
         </div>
       )}

@@ -147,7 +147,7 @@ model Product {
   maxHeightCm          Int             @default(300)
   boxDepthMm           Int?
   wallProjectionMm     Int?
-  basePricePerSqmUzs   Int
+  basePricePerSqmUzs   Int?
   sunProtection        String?
   isDemo               Boolean         @default(false)
   isActive             Boolean         @default(true)
@@ -173,7 +173,8 @@ model Fabric {
   nameUz                 String
   colorGroup             String
   colorHex               String
-  dimoutLevel            DimoutLevel
+  dimoutLevel            DimoutLevel?
+  retailSource           Json?
   pricePerSqmUzs         Int
   cassettePricePerSqmUzs Int?
   miniPricePerSqmUzs     Int?

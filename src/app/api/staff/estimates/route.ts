@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { requireRole } from "@/lib/auth";
-import { calculateOrder, fabricRate, type SashInput, type WindowCalcInput } from "@/lib/calculator";
+import { calculateOrder, fabricRate, hasFabricTariff, type SashInput, type WindowCalcInput } from "@/lib/calculator";
 import { computeServerPrepaymentUzs } from "@/lib/doo-payments";
 import { logDemoEvent } from "@/lib/demo-integrations";
 
@@ -51,7 +51,8 @@ export async function POST(request: NextRequest) {
           where: { productId_fabricId: { productId: String(w.productId), fabricId: String(w.fabricId) } },
           include: { product: true, fabric: true },
         });
-        if (!pair?.product.isActive || !pair.fabric.isActive) {
+        if (!pair?.product.isActive || !pair.fabric.isActive ||
+          !hasFabricTariff(pair.product.slug, pair.product.pricingRuleType, pair.fabric, pair.overridePricePerSqmUzs)) {
           return NextResponse.json(
             { error: "Invalid product or fabric in estimate" },
             { status: 400 }

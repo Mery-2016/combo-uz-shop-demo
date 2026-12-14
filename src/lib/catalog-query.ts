@@ -3,7 +3,7 @@ import { prisma } from "./db";
 
 export interface CatalogCard {
   id: string;
-  sku: string;
+  sku: string | null;
   nameRu: string;
   nameUz: string;
   collection: string;
@@ -11,6 +11,7 @@ export interface CatalogCard {
   textureUrl: string | null;
   pricePerSqmUzs: number;
   pricePerSash: boolean;
+  isRetail: boolean;
   isDemo: boolean;
   productId: string;
   productSlug: string;
@@ -20,25 +21,35 @@ export interface CatalogCard {
 }
 
 const PAGE_SIZE = 12;
-const effectiveRate = Prisma.sql`COALESCE(pf."overridePricePerSqmUzs",
-  CASE WHEN p."pricingRuleType" = 'PLISSE' THEN f."plisseUpToHalfUzs"
-       WHEN p."slug" LIKE '%cassette%' THEN NULLIF(f."cassettePricePerSqmUzs", 0)
+const effectiveRate = Prisma.sql`COALESCE(
+  CASE WHEN p."pricingRuleType" = 'PLISSE' THEN NULLIF(f."plisseUpToHalfUzs", 0) END,
+  pf."overridePricePerSqmUzs",
+  CASE WHEN p."slug" LIKE '%cassette%' THEN NULLIF(f."cassettePricePerSqmUzs", 0)
        WHEN p."slug" LIKE '%mini%' THEN NULLIF(f."miniPricePerSqmUzs", 0) END,
   f."pricePerSqmUzs")`;
 
-export async function listCatalogCards({ category, colorGroup, dimout, maxPrice, page }: {
-  category: string | null; colorGroup: string | null; dimout: DimoutLevel | null; maxPrice: number | null; page: number;
+export async function listCatalogCards({ category, colorGroup, dimout, maxPrice, search, page }: {
+  category: string | null; colorGroup: string | null; dimout: DimoutLevel | null; maxPrice: number | null; search: string; page: number;
 }) {
   const filters = [
     Prisma.sql`f."isActive" AND p."isActive" AND c."isActive"`,
+    Prisma.sql`(f."retailSource" IS NULL OR CASE
+      WHEN p."pricingRuleType" = 'PLISSE' THEN f."plisseUpToHalfUzs" > 0 AND f."plisseUpToOneUzs" > 0
+      WHEN p."slug" LIKE '%cassette%' THEN COALESCE(pf."overridePricePerSqmUzs", f."cassettePricePerSqmUzs") > 0
+      WHEN p."slug" LIKE '%mini%' THEN COALESCE(pf."overridePricePerSqmUzs", f."miniPricePerSqmUzs") > 0
+      ELSE TRUE END)`,
     ...(category ? [Prisma.sql`c.slug = ${category}`] : []),
     ...(colorGroup ? [Prisma.sql`f."colorGroup" = ${colorGroup}`] : []),
+    ...(search ? [Prisma.sql`(strpos(lower(f."nameRu"), lower(${search})) > 0 OR
+      strpos(lower(f."nameUz"), lower(${search})) > 0 OR strpos(lower(f.collection), lower(${search})) > 0 OR
+      (f."retailSource" IS NULL AND strpos(lower(f.sku), lower(${search})) > 0))`] : []),
     ...(dimout ? [Prisma.sql`f."dimoutLevel" = ${dimout}::"DimoutLevel"`] : []),
     ...(maxPrice === null ? [] : [Prisma.sql`${effectiveRate} <= ${maxPrice}`]),
   ];
   const rows = await prisma.$queryRaw<CatalogCard[]>`
-    SELECT f.id, f.sku, f."nameRu", f."nameUz", f.collection, f."colorHex", f."textureUrl",
-      f."isDemo" OR p."isDemo" AS "isDemo", ${effectiveRate} AS "pricePerSqmUzs",
+    SELECT f.id, CASE WHEN f."retailSource" IS NULL THEN f.sku END AS sku, f."nameRu", f."nameUz", f.collection, f."colorHex", f."textureUrl",
+      f."retailSource" IS NOT NULL AS "isRetail",
+      f."isDemo" OR (p."isDemo" AND f."retailSource" IS NULL) AS "isDemo", ${effectiveRate} AS "pricePerSqmUzs",
       p."pricingRuleType" = 'PLISSE' AS "pricePerSash",
       p.id AS "productId", p.slug AS "productSlug", p."nameRu" AS "productNameRu",
       p."nameUz" AS "productNameUz", c.slug AS "categorySlug"

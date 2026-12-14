@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { DimoutLevel } from "@prisma/client";
 import { listCatalogCards } from "@/lib/catalog-query";
+import { hasFabricTariff } from "@/lib/calculator";
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
@@ -20,7 +21,8 @@ export async function GET(request: NextRequest) {
 
   if (searchParams.get("view") === "cards") {
     const page = Math.min(10000, Math.max(1, Number.parseInt(searchParams.get("page") ?? "", 10) || 1));
-    const result = await listCatalogCards({ category, colorGroup, dimout: dimoutLevel, maxPrice, page });
+    const search = (searchParams.get("q") ?? "").trim().slice(0, 100);
+    const result = await listCatalogCards({ category, colorGroup, dimout: dimoutLevel, maxPrice, search, page });
     return NextResponse.json({ categories, ...result });
   }
 
@@ -36,6 +38,7 @@ export async function GET(request: NextRequest) {
       },
       mediaAssets: { where: { assetType: { in: ["MODEL_3D", "PROFILE_SCHEMA"] } }, select: { id: true, url: true, assetType: true }, orderBy: { sortOrder: "asc" } },
       productFabrics: {
+        where: { fabric: { isActive: true } },
         include: { fabric: true },
       },
     },
@@ -66,11 +69,19 @@ export async function GET(request: NextRequest) {
   const prepaymentSetting = await prisma.siteSetting.findUnique({
     where: { key: "prepaymentConfig" },
   });
+  const publicFabric = <T extends { retailSource: unknown }>(fabric: T) => ({
+    ...fabric, retailSource: fabric.retailSource ? { imported: true } : null,
+  });
 
   return NextResponse.json({
     categories,
-    products,
-    fabrics,
+    products: products.map((product) => ({
+      ...product,
+      productFabrics: product.productFabrics.filter(({ fabric, overridePricePerSqmUzs }) =>
+        hasFabricTariff(product.slug, product.pricingRuleType, fabric, overridePricePerSqmUzs))
+        .map((link) => ({ ...link, fabric: publicFabric(link.fabric) })),
+    })),
+    fabrics: fabrics.map(publicFabric),
     prepaymentConfig: prepaymentSetting?.valueJson ?? { defaultPercent: 50 },
   });
 }

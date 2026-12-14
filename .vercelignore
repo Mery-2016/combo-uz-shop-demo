@@ -6,4 +6,5 @@ node_modules/
 *.tsbuildinfo
 *.log
 mvp-demo-credentials.txt
+.retail-import/
 coverage/

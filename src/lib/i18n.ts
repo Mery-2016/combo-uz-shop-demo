@@ -43,11 +43,11 @@ export const DICT = {
     catalog: {
       title: "Каталог жалюзи и штор COMBO.UZ",
       subtitle:
-        "Актуальный ориентир цен из прайса 01.10.2025. Демонстрационные образцы без реальных фото отмечены отдельно.",
+        "Ориентиры из розничного прайса от 01.10.2025. Итоговую стоимость подтверждает менеджер.",
       filterType: "Категория",
       filterColor: "Цвет",
       filterDimout: "Затемнение",
-      filterMaxPrice: "Цена до (сум/м²)",
+      filterMaxPrice: "Цена до, сум",
       all: "Все",
       demoBadge: "Демо-образец",
       priceFrom: "от",
@@ -255,11 +255,11 @@ export const DICT = {
     catalog: {
       title: "COMBO.UZ jalyuzi va pardalar katalogi",
       subtitle:
-        "01.10.2025 rasmiy narxlar ro‘yxati asosida. Haqiqiy suratlari hali yuklanmagan namunalar demo sifatida belgilangan.",
+        "01.10.2025 chakana praysidagi narxlar. Yakuniy narxni menejer tasdiqlaydi.",
       filterType: "Toifa",
       filterColor: "Rang",
       filterDimout: "Qorong‘ilashtirish",
-      filterMaxPrice: "Narxi gacha (so‘m/m²)",
+      filterMaxPrice: "Narxi gacha, so‘m",
       all: "Barchasi",
       demoBadge: "Demo namuna",
       priceFrom: "dan",

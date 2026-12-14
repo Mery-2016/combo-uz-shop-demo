@@ -52,7 +52,8 @@ interface FabricItem {
   nameUz: string;
   collection: string;
   colorHex: string;
-  dimoutLevel: string;
+  dimoutLevel: string | null;
+  retailSource: unknown;
   stripePatternJson: unknown;
   textureUrl: string | null;
   pricePerSqmUzs: number;
@@ -191,7 +192,7 @@ function ConfiguratorContent() {
       fabricId: currentFabric.id,
       fabricNameRu: currentFabric.nameRu,
       fabricNameUz: currentFabric.nameUz,
-      fabricSku: currentFabric.sku,
+      fabricSku: currentFabric.retailSource ? "" : currentFabric.sku,
       fabricColorHex: currentFabric.colorHex,
       pricePerSqmUzs: rate,
       optionsCostUzs,
@@ -306,6 +307,9 @@ function ConfiguratorContent() {
                 <div className="mt-2 text-3xl font-bold text-slate-900 tabular-nums">
                   {calc.totalUzs.toLocaleString("ru-RU")} UZS
                 </div>
+                {!!currentFabric?.retailSource && currentProduct?.pricingRuleType !== "PLISSE" && <p className="mt-1 text-xs text-slate-500">
+                  {locale === "ru" ? "Ориентир по прайсу и правилам площади. Итог подтверждает менеджер." : "Prays va maydon qoidalari bo‘yicha taxminiy hisob. Yakuniy summani menejer tasdiqlaydi."}
+                </p>}
                 <dl className="mt-4 space-y-1.5 text-xs text-slate-600">
                   <div className="flex justify-between">
                     <dt>
@@ -328,7 +332,7 @@ function ConfiguratorContent() {
                     <dd className="font-semibold tabular-nums">
                       {currentProduct?.pricingRuleType === "PLISSE" && currentFabric?.plisseUpToHalfUzs
                         ? `${locale === "ru" ? "от" : "dan"} ${currentFabric.plisseUpToHalfUzs.toLocaleString("ru-RU")} UZS/${locale === "ru" ? "створка" : "tabaqa"}`
-                        : `${rate.toLocaleString("ru-RU")} UZS/m²`}
+                        : `${rate.toLocaleString("ru-RU")} UZS${currentFabric?.retailSource ? "" : "/m²"}`}
                     </dd>
                   </div>
                   {optionsCostUzs > 0 && (
@@ -502,10 +506,13 @@ function ConfiguratorContent() {
                   {locale === "ru" ? f.nameRu : f.nameUz} —{" "}
                   {currentProduct.pricingRuleType === "PLISSE" && f.plisseUpToHalfUzs
                     ? `${locale === "ru" ? "от" : "dan"} ${f.plisseUpToHalfUzs.toLocaleString("ru-RU")} UZS/${locale === "ru" ? "створка" : "tabaqa"}`
-                    : `${fabricRate(currentProduct.slug, f, overridePricePerSqmUzs).toLocaleString("ru-RU")} UZS/m²`}
+                    : `${fabricRate(currentProduct.slug, f, overridePricePerSqmUzs).toLocaleString("ru-RU")} UZS${f.retailSource ? "" : "/m²"}`}
                 </option>
               ))}
             </select>
+            {!currentFabric && currentProduct && <Link href={`/measure?product=${currentProduct.id}`} className="mt-2 inline-block text-sm underline">
+              {locale === "ru" ? "Цена по запросу — связаться с замерщиком" : "Narx so‘rov bo‘yicha — o‘lchovga ariza"}
+            </Link>}
           </div>
 
           {/* Options */}
