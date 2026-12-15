@@ -167,8 +167,8 @@ await guest(approve, { body: { estimateId: estimate.id } });
 await seller("/api/staff/estimates", { body: estimateData, status: 409 });
 const checkout = await guest(`/checkout/${estimate.id}`);
 assert.match(checkout, /DOO PAYMENTS/);
-assert.match(checkout, /Haqiqiy maydon/);
-assert.match(checkout, /Hisobiy maydon/);
+assert.match(checkout, /Фактическая площадь|Haqiqiy maydon/);
+assert.match(checkout, /Расчётная площадь|Hisobiy maydon/);
 assert.match(checkout, /0[,.]495/);
 await seller("/api/payments/doo/create", { body: { estimateId: estimate.id }, status: 409 });
 const priceChange = { fabricId: fabric.id, pricePerSqmUzs: fabric.pricePerSqmUzs + 1000, reason: "MVP smoke audit" };
@@ -206,8 +206,8 @@ for (const status of ["IN_PRODUCTION", "INSTALLATION", "COMPLETED"]) {
 }
 assert.equal((await guest("/api/orders")).orders[0].status, "COMPLETED");
 const renderedOrder = await guest(`/orders/${order.id}`);
-assert.match(renderedOrder, /To‘lov muvaffaqiyatli/);
-assert.match(renderedOrder, /To‘lov rad etildi/);
+assert.match(renderedOrder, /Оплата прошла|To‘lov muvaffaqiyatli/);
+assert.match(renderedOrder, /Оплата отклонена|To‘lov rad etildi/);
 const integrationLog = await admin("/admin/integrations");
 assert.match(integrationLog, /form.received/);
 assert.match(integrationLog, /estimate.ready/);

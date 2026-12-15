@@ -104,6 +104,7 @@ function MeasureContent() {
 
   return (
     <div className="mx-auto max-w-2xl px-4 py-8 sm:px-6">
+      <img className="mb-6 aspect-[4/1] w-full object-cover" src="/studio/r5.webp" alt="" />
       <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">
         {reviewOnly
           ? (locale === "ru" ? "Проверка размеров и смета" : "O‘lchamlarni tekshirish va smeta")

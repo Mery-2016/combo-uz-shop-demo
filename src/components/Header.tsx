@@ -1,136 +1,43 @@
 "use client";
 
-import React, { useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Menu, ShoppingBag, X } from "lucide-react";
+import { Menu, ShoppingBag, X, UserRound, Search, Globe2 } from "lucide-react";
 import { useApp } from "./AppProvider";
 
 export function Header() {
-  const { locale, setLocale, t, windows } = useApp();
-  const pathname = usePathname();
-  const [menuOpen, setMenuOpen] = useState(false);
-
-  const navItems = [
-    { href: "/", label: t.nav.home },
-    { href: "/catalog", label: t.nav.catalog },
-    { href: "/configurator", label: t.nav.configurator },
-    { href: "/measure", label: t.nav.measure },
-    { href: "/orders", label: t.nav.orders },
+  const { locale, setLocale, t, windows, user } = useApp();
+  const path = usePathname();
+  const [open, setOpen] = useState(false);
+  const ru = locale === "ru";
+  const nav = [
+    ["/", t.nav.home], ["/catalog", t.nav.catalog], ["/configurator", t.nav.configurator],
+    ["/measure", ru ? "Замер" : "O‘lchov"], ["/orders", t.nav.orders],
   ];
-
-  return (
-    <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur">
-      <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6">
-        <div className="flex items-center gap-6">
-          <Link href="/" className="flex items-center gap-2">
-            <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900 text-sm font-bold text-white">
-              C
-            </span>
-            <span className="text-lg font-bold tracking-tight text-slate-900">
-              {t.brand}
-            </span>
-          </Link>
-
-          <nav className="hidden items-center gap-1 md:flex">
-            {navItems.map((item) => {
-              const active =
-                item.href === "/"
-                  ? pathname === "/"
-                  : pathname?.startsWith(item.href);
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={`rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
-                    active
-                      ? "bg-slate-900 text-white"
-                      : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-                  }`}
-                >
-                  {item.label}
-                </Link>
-              );
-            })}
-          </nav>
-        </div>
-
-        <div className="flex items-center gap-2 sm:gap-3">
-          <div className="flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs font-medium">
-            <button
-              type="button"
-              onClick={() => setLocale("uz-Latn")}
-              className={`rounded-md px-2.5 py-1 transition-colors ${
-                locale === "uz-Latn"
-                  ? "bg-white text-slate-900 shadow-sm"
-                  : "text-slate-500 hover:text-slate-900"
-              }`}
-            >
-              UZ
-            </button>
-            <button
-              type="button"
-              onClick={() => setLocale("ru")}
-              className={`rounded-md px-2.5 py-1 transition-colors ${
-                locale === "ru"
-                  ? "bg-white text-slate-900 shadow-sm"
-                  : "text-slate-500 hover:text-slate-900"
-              }`}
-            >
-              RU
-            </button>
-          </div>
-
-          <Link
-            href="/cart"
-            className="relative inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-          >
-            <ShoppingBag className="h-4 w-4" />
-            <span className="hidden sm:inline">{t.nav.cart}</span>
-            {windows.length > 0 && (
-              <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-500 px-1.5 text-xs font-bold text-white tabular-nums">
-                {windows.length}
-              </span>
-            )}
-          </Link>
-
-          <button
-            type="button"
-            onClick={() => setMenuOpen((v) => !v)}
-            className="inline-flex items-center justify-center rounded-lg border border-slate-200 p-2 text-slate-700 md:hidden"
-            aria-label="Menu"
-          >
-            {menuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-          </button>
-        </div>
+  return <header className={"mast " + (path === "/" ? "over" : "")} onKeyDown={e => { if (e.key === "Escape") setOpen(false); }}>
+    <div className="utility">
+      <Globe2 size={14}/>
+      <button aria-pressed={ru} onClick={() => setLocale("ru")}>RU</button>
+      <button aria-pressed={!ru} onClick={() => setLocale("uz-Latn")}>UZ</button>
+      <span>{ru ? "Демомагазин · Только тестовые данные" : "Demo do‘kon · Faqat sinov ma’lumotlari"}</span>
+      <Link href="/mini">Telegram Mini App</Link>
+      <Link href="/info/contacts">{t.nav.contacts}</Link>
+      <Link href="/#faq">FAQ</Link>
+    </div>
+    <div className="mainbar" onClick={e => { if ((e.target as Element).closest("a")) setOpen(false); }}>
+      <Link href="/" className="wordmark"><i/>COMBO.UZ</Link>
+      <nav className={open ? "expanded" : ""}>
+        {nav.map(([href,label]) => <Link key={href} href={href} aria-current={path === href ? "page" : undefined}>{label}</Link>)}
+        <Link className="lg:hidden" href="/info/contacts">{t.nav.contacts}</Link>
+        <Link className="lg:hidden" href="/mini">Telegram Mini App</Link>
+      </nav>
+      <div className="tools">
+        <Link href="/catalog#search" aria-label={ru ? "Поиск" : "Qidirish"}><Search /></Link>
+        <Link href={user ? "/orders" : "/account/login"} aria-label={ru ? "Кабинет" : "Kabinet"}><UserRound /></Link>
+        <Link href="/cart" aria-label={t.nav.cart}><ShoppingBag />{!!windows.length && <sup>{windows.length}</sup>}</Link>
+        <button className="lg:hidden" aria-label="Menu" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? <X/> : <Menu/>}</button>
       </div>
-
-      {menuOpen && (
-        <div className="border-t border-slate-200 bg-white px-4 py-3 md:hidden">
-          <nav className="flex flex-col gap-1">
-            {navItems.map((item) => {
-              const active =
-                item.href === "/"
-                  ? pathname === "/"
-                  : pathname?.startsWith(item.href);
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  onClick={() => setMenuOpen(false)}
-                  className={`rounded-lg px-3 py-2 text-sm font-medium ${
-                    active
-                      ? "bg-slate-900 text-white"
-                      : "text-slate-700 hover:bg-slate-100"
-                  }`}
-                >
-                  {item.label}
-                </Link>
-              );
-            })}
-          </nav>
-        </div>
-      )}
-    </header>
-  );
+    </div>
+  </header>;
 }

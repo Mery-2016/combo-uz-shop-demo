@@ -7,6 +7,7 @@ import { useApp } from "@/components/AppProvider";
 import { fabricPricing, formatUzs } from "@/lib/calculator";
 import { WindowPreview2D } from "@/components/WindowPreview2D";
 import { blindVisual } from "@/lib/blind-visual";
+import { photo } from "@/lib/showcase";
 
 type CatalogProduct = Prisma.ProductGetPayload<{ include: {
   category: true;
@@ -42,9 +43,16 @@ export function ProductDetails({ product, initialFabric }: { product: CatalogPro
               {product.mediaAssets.map(({ id, url }) => <img key={id} src={url} alt={model} className="max-h-96 w-full rounded-lg object-contain" referrerPolicy="no-referrer" />)}
             </div>
           ) : (
+            <figure>
+              <img className="aspect-square w-full object-cover" src={photo(product.category.slug)} alt={model}/>
+              <figcaption className="mt-2 text-sm text-slate-500">{ru ? "Визуализация системы. Оттенок уточняйте по образцу." : "Tizim tasviri. Rangni namuna bo‘yicha aniqlang."}</figcaption>
+            </figure>
+          )}
+          <details>
+            <summary>{ru ? "Посмотреть схему" : "Sxemani ko‘rish"}</summary>
             <WindowPreview2D sashes={[{ widthCm: 120, heightCm: 150 }]} colorHex={fabric?.colorHex ?? "#cbd5e1"}
               controlSide="RIGHT" visual={visual} locale={locale} textureUrl={fabric?.textureUrl} />
-          )}
+          </details>
         </div>
         <div className="space-y-5">
           <div>

@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { Ruler, Sliders } from "lucide-react";
 import { useApp } from "@/components/AppProvider";
 import type { CatalogCard, CatalogPreviewModel } from "@/lib/catalog-query";
+import { photo } from "@/lib/showcase";
 
 interface Category {
   id: string;
@@ -145,7 +146,7 @@ function CatalogContent() {
 
       <label className="mt-4 block text-sm font-medium">
         {locale === "ru" ? "Поиск по коллекции или артикулу" : "Kolleksiya yoki artikul bo‘yicha qidiruv"}
-        <input type="search" maxLength={100} value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+        <input id="search" type="search" maxLength={100} value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }}
           className="mt-1 block w-full max-w-lg rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm" />
       </label>
       {/* Fabrics grid */}
@@ -164,6 +165,7 @@ function CatalogContent() {
         <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {previewModels.map((model) => (
             <article key={model.id} className="collection-entry rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <img className="mb-5 aspect-video w-full object-cover" src={photo(category)} alt="" />
               <h2 className="font-bold"><Link href={`/catalog/${category}/${model.slug}`} className="hover:underline">
                 {locale === "ru" ? model.nameRu : model.nameUz}
               </Link></h2>
@@ -188,6 +190,9 @@ function CatalogContent() {
               className="collection-entry flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
             >
               <div>
+                <Link href={`/catalog/${f.categorySlug}/${f.productSlug}?fabric=${f.id}`} className="-mx-5 -mt-5 mb-5 block overflow-hidden" aria-label={locale === "ru" ? f.nameRu : f.nameUz}>
+                  <img loading="lazy" className="studio-image aspect-[1.65] w-full object-cover" src={f.textureUrl?.startsWith("/api/media/") ? f.textureUrl : photo(f.categorySlug)} alt=""/>
+                </Link>
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-3">
                     <span

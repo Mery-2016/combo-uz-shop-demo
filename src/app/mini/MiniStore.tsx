@@ -4,15 +4,14 @@ import Link from "next/link";
 import { useState } from "react";
 import { ArrowUpRight, Download, Star } from "lucide-react";
 import { useApp } from "@/components/AppProvider";
-import { WindowPreview2D } from "@/components/WindowPreview2D";
-import { blindVisual } from "@/lib/blind-visual";
+import { photo } from "@/lib/showcase";
 
 interface Model {
   id: string;
   nameRu: string;
   nameUz: string;
   category: string;
-  sample: { price: number; id: string; color: string | null; striped: boolean } | null;
+  sample: { price: number; id: string } | null;
 }
 
 function StarsDemo({ ru }: { ru: boolean }) {
@@ -54,7 +53,7 @@ export function MiniStore({ models }: { models: Model[] }) {
     <h1 className="text-2xl font-bold tracking-tight">{ru ? "Выберите жалюзи" : "Jalyuzini tanlang"}</h1>
     <p className="mt-1 text-sm text-slate-600">{ru ? "Укажите размеры для расчёта. Тестовая оплата в UZS после согласования сметы."
       : "Hisoblash uchun o‘lchamlarni kiriting. Smeta tasdiqlangach, UZS da sinov to‘lovi."}</p>
-    <StarsDemo ru={ru} />
+    <img className="my-5 aspect-[2/1] w-full object-cover" src="/studio/hero.webp" alt="" />
     <input type="search" value={search} onChange={event => setSearch(event.target.value)}
       aria-label={ru ? "Поиск модели" : "Modelni qidirish"} placeholder={ru ? "Поиск модели" : "Modelni qidirish"}
       className="mb-4 w-full rounded-xl border border-slate-300 px-4 py-3" />
@@ -64,8 +63,7 @@ export function MiniStore({ models }: { models: Model[] }) {
         const query = new URLSearchParams({ product: id });
         if (sample) query.set("fabric", sample.id);
         return <Link key={id} href={"/configurator?" + query} className="collection-entry min-w-0">
-          <WindowPreview2D locale={locale} sashes={[{ widthCm: 120, heightCm: 150 }]} controlSide="RIGHT"
-            visual={blindVisual(category, sample?.striped)} colorHex={sample?.color ?? "#cbd5e1"} />
+          <img loading="lazy" className="aspect-square w-full object-cover" src={photo(category)} alt="" />
           <h2 className="mt-2 flex justify-between gap-1 text-sm font-semibold">{ru ? nameRu : nameUz}<ArrowUpRight size={16} className="shrink-0" /></h2>
           <p className="mt-1 text-xs text-slate-600">{sample
             ? (ru ? "от " : "") + sample.price.toLocaleString("ru-RU") + (ru ? " UZS" : " UZS dan")
@@ -73,5 +71,6 @@ export function MiniStore({ models }: { models: Model[] }) {
         </Link>;
       })}
     </div>
+    <StarsDemo ru={ru} />
   </div>;
 }

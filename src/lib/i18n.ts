@@ -1,6 +1,6 @@
 export type Locale = "ru" | "uz-Latn";
 
-export const DEFAULT_LOCALE: Locale = "uz-Latn";
+export const DEFAULT_LOCALE: Locale = "ru";
 
 export function normalizeLocale(input?: string | null): Locale {
   if (input === "ru") return "ru";

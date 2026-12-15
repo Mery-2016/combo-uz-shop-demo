@@ -102,6 +102,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
+    document.documentElement.lang = locale;
     if (!hydrated) return;
     try {
       localStorage.setItem(LOCALE_KEY, locale);

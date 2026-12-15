@@ -57,7 +57,7 @@ export function WindowPreview3D({ sashes, color, visual, phase, position, mounti
     controls.touches.TWO = THREE.TOUCH.DOLLY_PAN;
     const content = new THREE.Group();
     scene.add(content, new THREE.HemisphereLight(0xffffff, 0x64748b, 2.3));
-    const light = new THREE.DirectionalLight(0xffffff, 2.6);
+    const light = new THREE.DirectionalLight(0xffedd2, 2.6);
     light.position.set(3, 5, 6);
     scene.add(light);
 
@@ -65,7 +65,7 @@ export function WindowPreview3D({ sashes, color, visual, phase, position, mounti
     const totalWidth = dims.reduce((sum, [width]) => sum + width, 0);
     const height = Math.max(...dims.map(([, h]) => h), 1);
     const hardwareDepth = Math.max(0.018, (depthMm ?? (hardware === "pleated" ? 22 : 48)) / 1000);
-    const metal = new THREE.MeshStandardMaterial({ color: "#40506a", metalness: 0.25, roughness: 0.6 });
+    const metal = new THREE.MeshStandardMaterial({ color: "#645849", metalness: 0.38, roughness: 0.54 });
     const chainMaterial = new THREE.MeshStandardMaterial({ color: "#c3aa80", roughness: 0.7 });
     const cloth = new THREE.MeshStandardMaterial({ color, roughness: 0.94, side: THREE.DoubleSide });
     const sheer = new THREE.MeshStandardMaterial({
@@ -76,7 +76,7 @@ export function WindowPreview3D({ sashes, color, visual, phase, position, mounti
       cloth.metalness = 0.45;
       cloth.roughness = 0.42;
     }
-    const sheet = new THREE.MeshStandardMaterial({ color: "#d8e9f2", transparent: true, opacity: 0.32, roughness: 0.3 });
+    const sheet = new THREE.MeshStandardMaterial({ color: "#ffe6ac", emissive: "#ffc778", transparent: true, opacity: 0.45, roughness: 0.3 });
     const panels: THREE.Group[] = [];
     const movingSlats: THREE.Mesh[] = [];
     const tiltHorizontal = shape === "horizontal";
@@ -223,6 +223,10 @@ export function WindowPreview3D({ sashes, color, visual, phase, position, mounti
     });
     resize.observe(container);
     updatePosition.current = (value) => {
+      const transmission = hasTiltingSlats(shape) ? 1 - Math.cos(value * Math.PI / 200) : value / 100;
+      light.intensity = 1.7 + transmission * 1.5;
+      sheet.emissiveIntensity = 0.18 + transmission * 0.86;
+      container.style.setProperty("--sunlight", String(0.08 + transmission * 0.52));
       const scale = Math.max(shape === "pleated" || shape === "roman" ? 0.1 : 0.025, 1 - value / 100);
       panels.forEach((panel) => { panel.scale.y = scale; });
       const angle = value / 100 * Math.PI / 2;
@@ -273,7 +277,7 @@ export function WindowPreview3D({ sashes, color, visual, phase, position, mounti
 
   return (
     <figure className="overflow-hidden rounded-2xl border border-slate-200 bg-slate-100">
-      <div ref={host} className={mode === "unavailable" ? "hidden" : "h-72 min-w-0 touch-none sm:h-80"}
+      <div ref={host} className={mode === "unavailable" ? "hidden" : "sun-stage h-72 min-w-0 touch-none sm:h-80"}
         role="img" aria-label={ru ? "Интерактивная 3D-модель жалюзи" : "Jalyuzining interaktiv 3D modeli"} data-blind-shape={shape} />
       <figcaption className="space-y-2 bg-white p-4 text-sm">
         <p>{mode === "unavailable" ? (ru ? "Устройство не поддерживает 3D-просмотр." : "Qurilma 3D ko‘rishni qo‘llamaydi.") :

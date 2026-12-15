@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import "@fontsource-variable/montserrat";
+import "./studio.css";
 import { AppProvider } from "@/components/AppProvider";
 import { ShopShell } from "@/components/ShopShell";
 
@@ -16,7 +18,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="uz">
+    <html lang="ru">
       <body className="flex min-h-screen flex-col bg-slate-50 text-slate-900">
         <AppProvider>
           <ShopShell>{children}</ShopShell>

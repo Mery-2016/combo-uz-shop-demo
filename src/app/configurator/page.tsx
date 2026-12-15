@@ -94,7 +94,8 @@ function ConfiguratorContent() {
   })), [sashes]);
   const [stripePhase, setStripePhase] = useState(35);
   const [position, setPosition] = useState(0);
-  const [preview, setPreview] = useState<PreviewMode>("front");
+  const [previewColor, setPreviewColor] = useState("");
+  const [preview, setPreview] = useState<PreviewMode>(searchParams.get("view") === "3d" ? "three" : "front");
   const [addedToast, setAddedToast] = useState(false);
 
   useEffect(() => {
@@ -123,6 +124,7 @@ function ConfiguratorContent() {
   const fabrics = currentProduct?.productFabrics.filter(({ fabric }) => fabric.isActive) ?? [];
   const fabricChoice = fabrics.find(({ fabric }) => fabric.id === selectedFabricId) ?? fabrics[0];
   const currentFabric = fabricChoice?.fabric;
+  const materialColor = previewColor || currentFabric?.colorHex || "#cbd5e1";
   const compatible = currentProduct?.optionCompatibility.filter(({ option }) => option.isActive) ?? [];
   const mechanisms = compatible.filter(({ option }) => option.group === "MECHANISM");
   const mountTypes = compatible.filter(({ option }) => option.group === "MOUNTING");
@@ -269,7 +271,7 @@ function ConfiguratorContent() {
             <div className="blind-stage" data-view={preview}>
             {preview === "front" && <WindowPreview2D
               sashes={previewSashes}
-              colorHex={currentFabric?.colorHex ?? "#cbd5e1"}
+              colorHex={materialColor}
               controlSide={activeSide}
               showControl={!!sideOption}
               visual={visual}
@@ -281,7 +283,7 @@ function ConfiguratorContent() {
             {preview === "top" && <WindowTopView locale={locale} mounting={selectedMount?.code} mountingLabel={mountingLabel} depth={boxDepth} projection={projection}
               sashes={previewSashes} visual={visual} position={position}
               profileUrl={currentProduct?.mediaAssets?.find(({ assetType }) => assetType === "PROFILE_SCHEMA")?.url} />}
-            {preview === "three" && <WindowPreview3D sashes={previewSashes} color={currentFabric?.colorHex ?? "#cbd5e1"} visual={visual}
+            {preview === "three" && <WindowPreview3D sashes={previewSashes} color={materialColor} visual={visual}
               phase={stripePhase} position={position} mounting={selectedMount?.code} depthMm={boxDepth} side={sideOption ? activeSide : undefined} locale={locale}
               modelUrl={currentProduct?.mediaAssets?.find(({ assetType }) => assetType === "MODEL_3D")?.url}
               textureUrl={currentFabric?.textureUrl} onFallback={() => setPreview("front")} />}
@@ -381,6 +383,7 @@ function ConfiguratorContent() {
                 const product = products.find(({ id }) => id === e.target.value);
                 if (!product) return;
                 setSelectedProductId(product.id);
+                setPreviewColor("");
                 setPosition(0);
                 setSashes((previous) => product.pricingRuleType === "COMMON_RAIL" ? previous.slice(0, 1) : previous);
               }}
@@ -476,7 +479,7 @@ function ConfiguratorContent() {
             </label>
             <select
               value={currentFabric?.id ?? ""}
-              onChange={(e) => setSelectedFabricId(e.target.value)}
+              onChange={(e) => { setSelectedFabricId(e.target.value); setPreviewColor(""); }}
               className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
             >
               {currentProduct && fabrics.map(({ fabric: f, overridePricePerSqmUzs }) => {
@@ -489,6 +492,21 @@ function ConfiguratorContent() {
                 </option>;
               })}
             </select>
+            {!currentFabric?.textureUrl && <fieldset className="mt-4">
+              <legend className="text-sm text-slate-600">{locale === "ru" ? "Примерка оттенка · только для просмотра" : "Rangni sinash · faqat ko‘rish uchun"}</legend>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                {[
+                  ["#f2ebdf","Слоновая кость","Fil suyagi"], ["#ceaf87","Песочный","Qumrang"],
+                  ["#997557","Орех","Yong‘oq"], ["#6c7264","Шалфей","Mavrak"], ["#393838","Графит","Grafit"],
+                ].map(([hex,ru,uz]) => <button key={hex} type="button" title={locale === "ru" ? ru : uz}
+                  aria-label={locale === "ru" ? ru : uz} aria-pressed={previewColor === hex}
+                  className="size-10 border border-slate-400 aria-pressed:ring-2 aria-pressed:ring-amber-400"
+                  style={{ backgroundColor: hex }} onClick={() => setPreviewColor(hex)}/>)}
+                <button className="p-2 text-sm underline" type="button" onClick={() => setPreviewColor("")}>
+                  {locale === "ru" ? "Сбросить" : "Tiklash"}
+                </button>
+              </div>
+            </fieldset>}
             {!currentFabric && currentProduct && <Link href={`/measure?product=${currentProduct.id}`} className="mt-2 inline-block text-sm underline">
               {locale === "ru" ? "Цена по запросу — связаться с замерщиком" : "Narx so‘rov bo‘yicha — o‘lchovga ariza"}
             </Link>}
