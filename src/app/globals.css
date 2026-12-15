@@ -35,3 +35,44 @@ body {
   max-width: 100%;
   font-size: 16px;
 }
+
+:where(a, button, input, select, textarea, summary):focus-visible {
+  outline: 3px solid #087987;
+  outline-offset: 3px;
+}
+
+:where(button:enabled, select, summary) {
+  cursor: pointer;
+}
+
+@keyframes unfold-preview {
+  from {
+    transform: perspective(950px) rotateX(var(--pitch, 0deg)) rotateY(var(--yaw, 0deg));
+    opacity: 0.45;
+  }
+}
+
+@keyframes enter-collection {
+  from { opacity: 0; translate: 0 16px; }
+  to { opacity: 1; translate: 0 0; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .blind-stage[data-view="front"] { --yaw: -9deg; }
+  .blind-stage[data-view="top"] { --pitch: 20deg; }
+  .blind-stage[data-view="three"] { --yaw: 14deg; }
+  .blind-stage > figure {
+    animation: unfold-preview 360ms cubic-bezier(.2,.75,.3,1);
+  }
+  @supports (animation-timeline: view()) {
+    .collection-entry:not(:focus-within) {
+      animation: enter-collection linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 35%;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-pulse, .animate-spin { animation: none; }
+}

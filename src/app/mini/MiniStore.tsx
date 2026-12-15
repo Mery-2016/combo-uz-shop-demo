@@ -63,7 +63,7 @@ export function MiniStore({ models }: { models: Model[] }) {
       {filtered.map(({ id, sample, nameRu, nameUz, category }) => {
         const query = new URLSearchParams({ product: id });
         if (sample) query.set("fabric", sample.id);
-        return <Link key={id} href={"/configurator?" + query} className="min-w-0">
+        return <Link key={id} href={"/configurator?" + query} className="collection-entry min-w-0">
           <WindowPreview2D locale={locale} sashes={[{ widthCm: 120, heightCm: 150 }]} controlSide="RIGHT"
             visual={blindVisual(category, sample?.striped)} colorHex={sample?.color ?? "#cbd5e1"} />
           <h2 className="mt-2 flex justify-between gap-1 text-sm font-semibold">{ru ? nameRu : nameUz}<ArrowUpRight size={16} className="shrink-0" /></h2>

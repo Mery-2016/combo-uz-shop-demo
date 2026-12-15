@@ -71,10 +71,11 @@ function CatalogContent() {
       {/* Filters */}
       <div className="mt-6 grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:grid-cols-2 lg:grid-cols-4">
         <div>
-          <label className="block text-xs font-semibold text-slate-600">
+          <label htmlFor="catalog-Type" className="block text-xs font-semibold text-slate-600">
             {t.catalog.filterType}
           </label>
           <select
+            id="catalog-Type"
             value={category}
               onChange={(e) => { setCategory(e.target.value); setPage(1); }}
             className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
@@ -89,10 +90,11 @@ function CatalogContent() {
         </div>
 
         <div>
-          <label className="block text-xs font-semibold text-slate-600">
+          <label htmlFor="catalog-Color" className="block text-xs font-semibold text-slate-600">
             {t.catalog.filterColor}
           </label>
           <select
+            id="catalog-Color"
             value={color}
               onChange={(e) => { setColor(e.target.value); setPage(1); }}
             className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
@@ -107,10 +109,11 @@ function CatalogContent() {
         </div>
 
         <div>
-          <label className="block text-xs font-semibold text-slate-600">
+          <label htmlFor="catalog-Dimout" className="block text-xs font-semibold text-slate-600">
             {t.catalog.filterDimout}
           </label>
           <select
+            id="catalog-Dimout"
             value={dimout}
               onChange={(e) => { setDimout(e.target.value); setPage(1); }}
             className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
@@ -119,15 +122,16 @@ function CatalogContent() {
             <option value="DAY_NIGHT">Day & Night</option>
             <option value="DIMOUT">Dimout</option>
             <option value="BLACKOUT">Blackout</option>
-            <option value="SHEER">Sheer / Тюль</option>
+            <option value="TULLE">Sheer / Тюль</option>
           </select>
         </div>
 
         <div>
-          <label className="block text-xs font-semibold text-slate-600">
+          <label htmlFor="catalog-MaxPrice" className="block text-xs font-semibold text-slate-600">
             {t.catalog.filterMaxPrice}
           </label>
           <input
+            id="catalog-MaxPrice"
             type="number"
             min={0}
             step={10000}
@@ -159,7 +163,7 @@ function CatalogContent() {
       ) : previewModels.length ? (
         <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {previewModels.map((model) => (
-            <article key={model.id} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <article key={model.id} className="collection-entry rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
               <h2 className="font-bold"><Link href={`/catalog/${category}/${model.slug}`} className="hover:underline">
                 {locale === "ru" ? model.nameRu : model.nameUz}
               </Link></h2>
@@ -181,7 +185,7 @@ function CatalogContent() {
             return (
             <div
               key={`${f.productId}-${f.id}`}
-              className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
+              className="collection-entry flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
             >
               <div>
                 <div className="flex items-start justify-between gap-3">

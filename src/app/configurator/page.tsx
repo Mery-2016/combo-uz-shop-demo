@@ -266,6 +266,7 @@ function ConfiguratorContent() {
                   className="rounded-lg px-2 py-2 text-sm font-semibold aria-pressed:bg-slate-900 aria-pressed:text-white">{label}</button>
               ))}
             </div>
+            <div className="blind-stage" data-view={preview}>
             {preview === "front" && <WindowPreview2D
               sashes={previewSashes}
               colorHex={currentFabric?.colorHex ?? "#cbd5e1"}
@@ -284,6 +285,7 @@ function ConfiguratorContent() {
               phase={stripePhase} position={position} mounting={selectedMount?.code} depthMm={boxDepth} side={sideOption ? activeSide : undefined} locale={locale}
               modelUrl={currentProduct?.mediaAssets?.find(({ assetType }) => assetType === "MODEL_3D")?.url}
               textureUrl={currentFabric?.textureUrl} onFallback={() => setPreview("front")} />}
+            </div>
 
             {(preview !== "top" || tilts) && (
               <label className="block rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-medium">
