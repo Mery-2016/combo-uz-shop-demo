@@ -6,6 +6,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import type { Locale } from "@/lib/i18n";
 import type { SashInput } from "@/lib/calculator";
+import { foldCount, hasTiltingSlats, mountingPlane, verticalSlatCount, type BlindVisual } from "@/lib/blind-visual";
 
 function disposeObject(root: THREE.Object3D) {
   root.traverse((object) => {
@@ -18,16 +19,21 @@ function disposeObject(root: THREE.Object3D) {
   });
 }
 
-export function WindowPreview3D({ sashes, color, isStriped, phase, depthMm, side, locale, modelUrl, textureUrl, onFallback }: {
-  sashes: SashInput[]; color: string; isStriped: boolean; phase: number; depthMm?: number | null;
+export function WindowPreview3D({ sashes, color, visual, phase, position, mounting, depthMm, side, locale, modelUrl, textureUrl, onFallback }: {
+  sashes: SashInput[]; color: string; visual: BlindVisual; phase: number; position: number; mounting?: string; depthMm?: number | null;
   side?: "LEFT" | "RIGHT"; locale: Locale; modelUrl?: string; textureUrl?: string | null; onFallback: () => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
-  const updateLift = useRef<(value: number) => void>(() => {});
-  const [lift, setLift] = useState(0);
-  const liftRef = useRef(0);
+  const updatePosition = useRef<(value: number) => void>(() => {});
+  const positionRef = useRef(position);
   const [mode, setMode] = useState<"generated" | "model" | "unavailable">("generated");
   const ru = locale === "ru";
+  const { shape, hardware, zebra } = visual;
+
+  useEffect(() => {
+    positionRef.current = position;
+    updatePosition.current(position);
+  }, [position]);
 
   useEffect(() => {
     const container = host.current;
@@ -55,15 +61,26 @@ export function WindowPreview3D({ sashes, color, isStriped, phase, depthMm, side
     light.position.set(3, 5, 6);
     scene.add(light);
 
-    const dims = sashes.map(({ widthCm, heightCm }) => [Math.max(widthCm, 20) / 100, Math.max(heightCm, 20) / 100] as const);
+    const dims = sashes.map(({ widthCm, heightCm }) => [widthCm / 100, heightCm / 100] as const);
     const totalWidth = dims.reduce((sum, [width]) => sum + width, 0);
     const height = Math.max(...dims.map(([, h]) => h), 1);
-    const hardwareDepth = Math.max(0.02, (depthMm ?? 48) / 1000);
+    const hardwareDepth = Math.max(0.018, (depthMm ?? (hardware === "pleated" ? 22 : 48)) / 1000);
     const metal = new THREE.MeshStandardMaterial({ color: "#40506a", metalness: 0.25, roughness: 0.6 });
     const chainMaterial = new THREE.MeshStandardMaterial({ color: "#c3aa80", roughness: 0.7 });
     const cloth = new THREE.MeshStandardMaterial({ color, roughness: 0.94, side: THREE.DoubleSide });
+    const sheer = new THREE.MeshStandardMaterial({
+      color: shape === "double" ? "#efece3" : color, transparent: true, opacity: 0.53,
+      side: THREE.DoubleSide, roughness: 1, depthWrite: false,
+    });
+    if (shape === "horizontal") {
+      cloth.metalness = 0.45;
+      cloth.roughness = 0.42;
+    }
     const sheet = new THREE.MeshStandardMaterial({ color: "#d8e9f2", transparent: true, opacity: 0.32, roughness: 0.3 });
     const panels: THREE.Group[] = [];
+    const movingSlats: THREE.Mesh[] = [];
+    const tiltHorizontal = shape === "horizontal";
+    const vertical = shape === "vertical" || shape === "vertical-sheer";
     let active = true;
     let loadedModel: THREE.Object3D | undefined;
     let importedFabric: THREE.Object3D | undefined;
@@ -76,16 +93,21 @@ export function WindowPreview3D({ sashes, color, isStriped, phase, depthMm, side
       throw new Error("3D and texture assets must originate in the demo media library");
     });
 
-    if (textureUrl?.startsWith("/api/media/")) {
+    if (!zebra && textureUrl?.startsWith("/api/media/")) {
       new THREE.TextureLoader(assetLoader).load(textureUrl, (texture) => {
         if (!active) { texture.dispose(); return; }
         texture.colorSpace = THREE.SRGBColorSpace;
         cloth.color.set(0xffffff);
         cloth.map = texture;
         cloth.needsUpdate = true;
+        if (shape === "sheer" || shape === "vertical-sheer") {
+          sheer.map = texture;
+          sheer.color.set(0xffffff);
+          sheer.needsUpdate = true;
+        }
         draw();
       }, undefined, () => {});
-    } else if (isStriped) {
+    } else if (zebra) {
       const canvas = document.createElement("canvas");
       canvas.width = 16;
       canvas.height = 128;
@@ -110,6 +132,24 @@ export function WindowPreview3D({ sashes, color, isStriped, phase, depthMm, side
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
       mesh.position.set(px, py, z);
       parent.add(mesh);
+      return mesh;
+    }
+    const mountingOffset = { frame: 0.026, opening: 0.055, ceiling: 0.105, wall: 0.145 }[mountingPlane(mounting)];
+    function foldedFabric(panel: THREE.Group, width: number, height: number) {
+      const folds = foldCount(shape, height * 100);
+      const segments = shape === "pleated" ? folds * 2 : folds * 5;
+      const surface = new THREE.PlaneGeometry(width, height, 1, segments);
+      const coords = surface.attributes.position;
+      for (let i = 0; i < coords.count; i++) {
+        const progress = (height / 2 - coords.getY(i)) / height * folds;
+        const step = progress % 1;
+        const offset = shape === "pleated" ? 1 - Math.abs(step * 2 - 1) : Math.sin(step * Math.PI) ** 2;
+        coords.setZ(i, offset * (shape === "pleated" ? 0.024 : 0.064));
+      }
+      surface.computeVertexNormals();
+      const mesh = new THREE.Mesh(surface, cloth);
+      mesh.position.y = -height / 2;
+      panel.add(mesh);
     }
     for (const [width, sashHeight] of dims) {
       const center = x + width / 2;
@@ -118,16 +158,52 @@ export function WindowPreview3D({ sashes, color, isStriped, phase, depthMm, side
       box(content, metal, width, 0.035, 0.036, center, top - sashHeight, 0);
       box(content, metal, 0.035, sashHeight, 0.036, x, top - sashHeight / 2, 0);
       box(content, metal, 0.035, sashHeight, 0.036, x + width, top - sashHeight / 2, 0);
-      box(content, metal, width + 0.04, hardwareDepth, hardwareDepth, center, top, hardwareDepth / 2);
-      const panel = new THREE.Group();
-      panel.position.set(center, top - hardwareDepth / 2, hardwareDepth);
-      box(panel, cloth, width - 0.04, sashHeight, 0.006, 0, -sashHeight / 2, 0);
-      box(panel, metal, width - 0.035, 0.025, 0.016, 0, -sashHeight, 0);
-      content.add(panel);
-      panels.push(panel);
-      if (side) {
+      const faceZ = mountingOffset + hardwareDepth;
+      const panelWidth = Math.max(0.025, width - 0.025);
+      const railHeight = hardware === "cassette" ? hardwareDepth : Math.min(hardwareDepth, 0.032);
+      if (hardware === "exposed") {
+        const tube = new THREE.Mesh(new THREE.CylinderGeometry(hardwareDepth / 2, hardwareDepth / 2, panelWidth, 18), metal);
+        tube.rotation.z = Math.PI / 2;
+        tube.position.set(center, top, mountingOffset + hardwareDepth / 2);
+        content.add(tube);
+      } else {
+        box(content, metal, width, railHeight, hardwareDepth, center, top, mountingOffset + hardwareDepth / 2);
+      }
+      if (hardware === "cassette") {
+        for (const guideX of [x + 0.011, x + width - 0.011]) {
+          box(content, metal, 0.018, sashHeight, 0.022, guideX, top - sashHeight / 2, faceZ);
+        }
+      }
+      if (shape === "double") {
+        box(content, metal, width, railHeight, hardwareDepth, center, top, faceZ + 0.019);
+        box(content, sheer, panelWidth, sashHeight, 0.003, center, top - sashHeight / 2, faceZ - 0.02);
+      }
+      if (vertical) {
+        const count = verticalSlatCount(width * 100);
+        const pitch = panelWidth / count;
+        for (let i = 0; i < count; i++) {
+          movingSlats.push(box(content, shape === "vertical-sheer" ? sheer : cloth,
+            pitch * 0.94, sashHeight - 0.01, shape === "vertical-sheer" ? 0.011 : 0.004,
+            center - panelWidth / 2 + pitch * (i + 0.5), top - sashHeight / 2, faceZ));
+        }
+      } else if (tiltHorizontal) {
+        const count = foldCount(shape, sashHeight * 100);
+        const pitch = sashHeight / count;
+        for (let i = 0; i < count; i++) {
+          movingSlats.push(box(content, cloth, panelWidth, pitch * 0.9, 0.005, center, top - pitch * (i + 0.5), faceZ));
+        }
+      } else {
+        const panel = new THREE.Group();
+        panel.position.set(center, top - railHeight / 2, faceZ + (shape === "double" ? 0.022 : 0));
+        if (shape === "pleated" || shape === "roman") foldedFabric(panel, panelWidth, sashHeight);
+        else box(panel, shape === "sheer" ? sheer : cloth, panelWidth, sashHeight, 0.006, 0, -sashHeight / 2, 0);
+        box(panel, metal, panelWidth, 0.018, 0.016, 0, -sashHeight, 0);
+        content.add(panel);
+        panels.push(panel);
+      }
+      if (side && shape !== "pleated") {
         const chainX = side === "LEFT" ? x + 0.027 : x + width - 0.027;
-        box(content, chainMaterial, 0.01, sashHeight * 0.58, 0.011, chainX, top - sashHeight * 0.29, hardwareDepth + 0.022);
+        box(content, chainMaterial, 0.007, sashHeight * 0.58, 0.008, chainX, top - sashHeight * 0.29, faceZ + 0.025);
       }
       x += width;
     }
@@ -146,13 +222,18 @@ export function WindowPreview3D({ sashes, color, isStriped, phase, depthMm, side
       draw();
     });
     resize.observe(container);
-    updateLift.current = (value) => {
-      const scale = Math.max(0.025, 1 - value / 100);
+    updatePosition.current = (value) => {
+      const scale = Math.max(shape === "pleated" || shape === "roman" ? 0.1 : 0.025, 1 - value / 100);
       panels.forEach((panel) => { panel.scale.y = scale; });
-      if (importedFabric) importedFabric.scale.y = importedFabric.userData.originalScaleY * scale;
+      const angle = value / 100 * Math.PI / 2;
+      movingSlats.forEach((slat) => {
+        if (tiltHorizontal) slat.rotation.x = angle;
+        else slat.rotation.y = angle;
+      });
+      if (importedFabric && !hasTiltingSlats(shape)) importedFabric.scale.y = importedFabric.userData.originalScaleY * scale;
       draw();
     };
-    updateLift.current(liftRef.current);
+    updatePosition.current(positionRef.current);
     if (modelUrl?.startsWith("/api/media/")) {
       new GLTFLoader(assetLoader).load(modelUrl, ({ scene: model }) => {
         if (!active) { disposeObject(model); return; }
@@ -166,15 +247,15 @@ export function WindowPreview3D({ sashes, color, isStriped, phase, depthMm, side
         pivot.scale.setScalar(span / modelMax);
         loadedModel = pivot;
         importedFabric = model.getObjectByName("Fabric");
-        if (importedFabric) {
+        if (importedFabric && !hasTiltingSlats(shape)) {
           importedFabric.userData.originalScaleY = importedFabric.scale.y;
           content.visible = false;
         } else {
-          content.children.forEach((child) => { child.visible = child instanceof THREE.Group; });
+          content.children.forEach((child) => { child.visible = panels.some((panel) => panel === child) || movingSlats.some((slat) => slat === child); });
         }
         scene.add(pivot);
         setMode("model");
-        updateLift.current(liftRef.current);
+        updatePosition.current(positionRef.current);
       }, undefined, () => {});
     }
 
@@ -186,27 +267,18 @@ export function WindowPreview3D({ sashes, color, isStriped, phase, depthMm, side
       if (loadedModel) disposeObject(loadedModel);
       renderer.dispose();
       renderer.domElement.remove();
-      updateLift.current = () => {};
+      updatePosition.current = () => {};
     };
-  }, [sashes, color, isStriped, phase, depthMm, side, modelUrl, textureUrl]);
+  }, [sashes, color, zebra, shape, hardware, phase, mounting, depthMm, side, modelUrl, textureUrl]);
 
   return (
     <figure className="overflow-hidden rounded-2xl border border-slate-200 bg-slate-100">
-      <div ref={host} className={mode === "unavailable" ? "hidden" : "h-72 min-w-0 touch-none sm:h-80"} aria-label={ru ? "3D-модель окна" : "Derazaning 3D modeli"} />
+      <div ref={host} className={mode === "unavailable" ? "hidden" : "h-72 min-w-0 touch-none sm:h-80"}
+        role="img" aria-label={ru ? "Интерактивная 3D-модель жалюзи" : "Jalyuzining interaktiv 3D modeli"} data-blind-shape={shape} />
       <figcaption className="space-y-2 bg-white p-4 text-sm">
         <p>{mode === "unavailable" ? (ru ? "Устройство не поддерживает 3D-просмотр." : "Qurilma 3D ko‘rishni qo‘llamaydi.") :
           mode === "model" ? (ru ? "Загруженная 3D-модель" : "Yuklangan 3D model") :
             (ru ? "Демонстрационная модель. Перетаскивайте для поворота, используйте колесо или два пальца для приближения." : "Demo model. Burish uchun suring, yaqinlashtirish uchun g‘ildirak yoki ikki barmoqdan foydalaning.")}</p>
-        {mode !== "unavailable" && (
-          <label className="block font-medium">{ru ? "Подъём полотна" : "Matoni ko‘tarish"} · {lift}%
-            <input className="block w-full accent-amber-500" type="range" min={0} max={100} value={lift} onChange={(event) => {
-              const value = Number(event.target.value);
-              liftRef.current = value;
-              setLift(value);
-              updateLift.current(value);
-            }} />
-          </label>
-        )}
         <button type="button" className="underline" onClick={onFallback}>{ru ? "Вернуться к виду 2D" : "2D ko‘rinishga qaytish"}</button>
       </figcaption>
     </figure>

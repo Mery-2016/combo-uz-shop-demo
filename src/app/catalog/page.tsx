@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Ruler, Sliders } from "lucide-react";
 import { useApp } from "@/components/AppProvider";
-import type { CatalogCard } from "@/lib/catalog-query";
+import type { CatalogCard, CatalogPreviewModel } from "@/lib/catalog-query";
 
 interface Category {
   id: string;
@@ -21,6 +21,7 @@ function CatalogContent() {
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [fabrics, setFabrics] = useState<CatalogCard[]>([]);
+  const [previewModels, setPreviewModels] = useState<CatalogPreviewModel[]>([]);
   const [category, setCategory] = useState(initialCategory);
   const [color, setColor] = useState("");
   const [dimout, setDimout] = useState("");
@@ -50,6 +51,7 @@ function CatalogContent() {
       .then((data) => {
         if (Array.isArray(data.categories)) setCategories(data.categories);
         setFabrics(data.cards);
+        setPreviewModels(data.previewModels);
         setHasNext(data.hasNext);
       })
       .catch(() => { if (!request.signal.aborted) setError(true); })
@@ -154,6 +156,20 @@ function CatalogContent() {
         </div>
       ) : error ? (
         <p className="mt-8 text-center text-sm text-red-700" role="alert">{locale === "ru" ? "Не удалось загрузить каталог." : "Katalog yuklanmadi."}</p>
+      ) : previewModels.length ? (
+        <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {previewModels.map((model) => (
+            <article key={model.id} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <h2 className="font-bold"><Link href={`/catalog/${category}/${model.slug}`} className="hover:underline">
+                {locale === "ru" ? model.nameRu : model.nameUz}
+              </Link></h2>
+              <p className="mt-2 text-sm text-slate-600">{locale === "ru" ? "Цена по запросу" : "Narx so‘rov bo‘yicha"}</p>
+              <Link href={`/configurator?product=${model.id}`} className="mt-4 inline-flex items-center gap-2 rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white">
+                <Sliders size={16} aria-hidden="true" />{locale === "ru" ? "Посмотреть в конфигураторе" : "Konfiguratorda ko‘rish"}
+              </Link>
+            </article>
+          ))}
+        </div>
       ) : fabrics.length === 0 ? (
         <div className="mt-8 rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
           {t.catalog.empty}

@@ -23,7 +23,14 @@ export async function GET(request: NextRequest) {
     const page = Math.min(10000, Math.max(1, Number.parseInt(searchParams.get("page") ?? "", 10) || 1));
     const search = (searchParams.get("q") ?? "").trim().slice(0, 100);
     const result = await listCatalogCards({ category, colorGroup, dimout: dimoutLevel, maxPrice, search, page });
-    return NextResponse.json({ categories, ...result });
+    const previewModels = category && page === 1 && !result.cards.length && !colorGroup && !rawDimout && maxPrice === null && !search
+      ? await prisma.product.findMany({
+        where: { isActive: true, category: { isActive: true, slug: category } },
+        select: { id: true, slug: true, nameRu: true, nameUz: true },
+        orderBy: { nameRu: "asc" },
+      })
+      : [];
+    return NextResponse.json({ categories, ...result, previewModels });
   }
 
   const products = await prisma.product.findMany({

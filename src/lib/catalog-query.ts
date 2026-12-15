@@ -1,6 +1,13 @@
 import { Prisma, type DimoutLevel } from "@prisma/client";
 import { prisma } from "./db";
 
+export interface CatalogPreviewModel {
+  id: string;
+  slug: string;
+  nameRu: string;
+  nameUz: string;
+}
+
 export interface CatalogCard {
   id: string;
   sku: string | null;

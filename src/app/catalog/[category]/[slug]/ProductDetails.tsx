@@ -6,6 +6,7 @@ import type { Prisma } from "@prisma/client";
 import { useApp } from "@/components/AppProvider";
 import { fabricPricing, formatUzs } from "@/lib/calculator";
 import { WindowPreview2D } from "@/components/WindowPreview2D";
+import { blindVisual } from "@/lib/blind-visual";
 
 type CatalogProduct = Prisma.ProductGetPayload<{ include: {
   category: true;
@@ -20,6 +21,7 @@ export function ProductDetails({ product, initialFabric }: { product: CatalogPro
   const [selection, setSelection] = useState(initialFabric ?? "");
   const choice = product.productFabrics.find(({ fabric }) => fabric.id === selection) ?? product.productFabrics[0];
   const fabric = choice?.fabric;
+  const visual = blindVisual(product.category.slug, Boolean(fabric?.stripePatternJson) || fabric?.dimoutLevel === "DAY_NIGHT");
   const tariff = choice ? fabricPricing(product, choice.fabric, choice.overridePricePerSqmUzs) : null;
   const model = ru ? product.nameRu : product.nameUz;
   const query = new URLSearchParams({ product: product.id, ...(fabric ? { fabric: fabric.id } : {}) });
@@ -40,8 +42,8 @@ export function ProductDetails({ product, initialFabric }: { product: CatalogPro
               {product.mediaAssets.map(({ id, url }) => <img key={id} src={url} alt={model} className="max-h-96 w-full rounded-lg object-contain" referrerPolicy="no-referrer" />)}
             </div>
           ) : (
-            <WindowPreview2D sashes={[{ sashIndex: 1, widthCm: 120, heightCm: 150 }]} colorHex={fabric?.colorHex ?? "#cbd5e1"}
-              controlSide="RIGHT" isDayNight={Boolean(fabric?.stripePatternJson)} textureUrl={fabric?.textureUrl} />
+            <WindowPreview2D sashes={[{ widthCm: 120, heightCm: 150 }]} colorHex={fabric?.colorHex ?? "#cbd5e1"}
+              controlSide="RIGHT" visual={visual} locale={locale} textureUrl={fabric?.textureUrl} />
           )}
         </div>
         <div className="space-y-5">
@@ -77,7 +79,9 @@ export function ProductDetails({ product, initialFabric }: { product: CatalogPro
               <dd>{product.optionCompatibility.map(({ option }) => ru ? option.nameRu : option.nameUz).join(" · ")}</dd></div>
           </dl>
           <div className="flex flex-wrap gap-3">
-            {fabric && <Link href={`/configurator?${query}`} className="rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white">{t.catalog.configureBtn}</Link>}
+            <Link href={`/configurator?${query}`} className="rounded-xl bg-slate-900 px-4 py-3 text-sm font-semibold text-white">
+              {fabric ? t.catalog.configureBtn : ru ? "Посмотреть в конфигураторе" : "Konfiguratorda ko‘rish"}
+            </Link>
             <Link href={`/measure?${query}`} className="rounded-xl border border-slate-300 px-4 py-3 text-sm font-semibold">{t.catalog.measureNoSizeBtn}</Link>
           </div>
         </div>

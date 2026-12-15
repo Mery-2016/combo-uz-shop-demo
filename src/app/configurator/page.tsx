@@ -9,6 +9,7 @@ import { useApp, type SashInput } from "@/components/AppProvider";
 import { WindowPreview2D } from "@/components/WindowPreview2D";
 import { WindowTopView } from "@/components/WindowTopView";
 import { calculateWindow, fabricPricing, formatUzs } from "@/lib/calculator";
+import { blindVisual, hasTiltingSlats } from "@/lib/blind-visual";
 import { WindowPriceBreakdown } from "@/components/WindowPriceBreakdown";
 type CalcRuleType = Parameters<typeof calculateWindow>[0]["ruleType"];
 type PreviewMode = "front" | "top" | "three";
@@ -86,7 +87,13 @@ function ConfiguratorContent() {
   const [sashes, setSashes] = useState<SashInput[]>([
     { sashIndex: 1, widthCm: 120, heightCm: 150 },
   ]);
+  const previewSashes = useMemo(() => sashes.map((sash) => ({
+    ...sash,
+    widthCm: Math.max(1, sash.widthCm || 1),
+    heightCm: Math.max(1, sash.heightCm || 1),
+  })), [sashes]);
   const [stripePhase, setStripePhase] = useState(35);
+  const [position, setPosition] = useState(0);
   const [preview, setPreview] = useState<PreviewMode>("front");
   const [addedToast, setAddedToast] = useState(false);
 
@@ -124,9 +131,12 @@ function ConfiguratorContent() {
     sides.find(({ isDefault }) => isDefault) ?? sides[0])?.option;
   const activeSide = sideOption?.code === "side_left" ? "LEFT" : "RIGHT";
   const isStriped = !!currentFabric?.stripePatternJson || currentFabric?.dimoutLevel === "DAY_NIGHT";
+  const visual = blindVisual(currentProduct?.category.slug, isStriped);
+  const tilts = hasTiltingSlats(visual.shape);
   const selectedMechanism = (mechanisms.find(({ option }) => option.code === mechanismCode) ?? mechanisms.find(({ isDefault }) => isDefault) ?? mechanisms[0])?.option;
   const mountingChoice = mountTypes.find(({ option }) => option.code === mountTypeCode) ?? mountTypes.find(({ isDefault }) => isDefault) ?? mountTypes[0];
   const selectedMount = mountingChoice?.option;
+  const mountingLabel = locale === "ru" ? selectedMount?.nameRu : selectedMount?.nameUz;
   const boxDepth = mountingChoice?.boxDepthMmOverride ?? currentProduct?.boxDepthMm;
   const projection = mountingChoice?.wallProjectionMmOverride ?? currentProduct?.wallProjectionMm;
   const optionsCostUzs = (selectedMechanism?.priceDeltaUzs ?? 0) + (selectedMount?.priceDeltaUzs ?? 0) + (sideOption?.priceDeltaUzs ?? 0);
@@ -247,7 +257,7 @@ function ConfiguratorContent() {
       </div>
 
       <div className="mt-8 grid gap-8 lg:grid-cols-12">
-        {/* Left: 2D Preview */}
+        {/* Preview and estimate */}
         <div className="min-w-0 lg:col-span-5">
           <div className="sticky top-24 space-y-4">
             <div className="grid grid-cols-3 gap-1 rounded-xl border border-slate-200 bg-white p-1" aria-label={locale === "ru" ? "Режим просмотра" : "Ko‘rish rejimi"}>
@@ -257,23 +267,32 @@ function ConfiguratorContent() {
               ))}
             </div>
             {preview === "front" && <WindowPreview2D
-              sashes={sashes}
+              sashes={previewSashes}
               colorHex={currentFabric?.colorHex ?? "#cbd5e1"}
               controlSide={activeSide}
               showControl={!!sideOption}
-              isDayNight={isStriped}
+              visual={visual}
+              locale={locale}
+              position={position}
               textureUrl={currentFabric?.textureUrl}
               stripePhasePercent={stripePhase}
             />}
-            {preview === "top" && <WindowTopView locale={locale} mounting={selectedMount?.code} depth={boxDepth} projection={projection}
-              widthCm={sashes.reduce((sum, sash) => sum + sash.widthCm, 0)}
+            {preview === "top" && <WindowTopView locale={locale} mounting={selectedMount?.code} mountingLabel={mountingLabel} depth={boxDepth} projection={projection}
+              sashes={previewSashes} visual={visual} position={position}
               profileUrl={currentProduct?.mediaAssets?.find(({ assetType }) => assetType === "PROFILE_SCHEMA")?.url} />}
-            {preview === "three" && <WindowPreview3D sashes={sashes} color={currentFabric?.colorHex ?? "#cbd5e1"} isStriped={isStriped}
-              phase={stripePhase} depthMm={boxDepth} side={sideOption ? activeSide : undefined} locale={locale}
+            {preview === "three" && <WindowPreview3D sashes={previewSashes} color={currentFabric?.colorHex ?? "#cbd5e1"} visual={visual}
+              phase={stripePhase} position={position} mounting={selectedMount?.code} depthMm={boxDepth} side={sideOption ? activeSide : undefined} locale={locale}
               modelUrl={currentProduct?.mediaAssets?.find(({ assetType }) => assetType === "MODEL_3D")?.url}
               textureUrl={currentFabric?.textureUrl} onFallback={() => setPreview("front")} />}
 
-            {isStriped && preview !== "top" && (
+            {(preview !== "top" || tilts) && (
+              <label className="block rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-medium">
+                <span>{tilts ? (locale === "ru" ? "Поворот ламелей" : "Lamellarni burish") : (locale === "ru" ? "Подъём полотна" : "Matoni ko‘tarish")} · {tilts ? `${Math.round(position * 0.9)}°` : `${position}%`}</span>
+                <input type="range" min={0} max={100} value={position}
+                  onChange={(event) => setPosition(Number(event.target.value))} className="mt-2 block w-full accent-amber-500" />
+              </label>
+            )}
+            {visual.zebra && preview !== "top" && (
               <div className="rounded-2xl border border-slate-200 bg-white p-4">
                 <div className="flex items-center justify-between text-xs font-semibold text-slate-700">
                   <span>
@@ -360,6 +379,7 @@ function ConfiguratorContent() {
                 const product = products.find(({ id }) => id === e.target.value);
                 if (!product) return;
                 setSelectedProductId(product.id);
+                setPosition(0);
                 setSashes((previous) => product.pricingRuleType === "COMMON_RAIL" ? previous.slice(0, 1) : previous);
               }}
               className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"

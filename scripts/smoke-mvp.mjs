@@ -59,11 +59,24 @@ const catalog = await guest("/api/catalog");
 assert.equal(catalog.categories.length, 12);
 assert.equal(catalog.fabrics.length, retail ? 90 : 20);
 const categoriesWithPrices = new Set(["day-night", "rollo", "double", "roman", "tulle", "plisse", "cassette", "mini"]);
+const shapes = {
+  "day-night": "roller", rollo: "roller", double: "double", dikey: "vertical", tulle: "sheer",
+  "vertical-tulle": "vertical-sheer", plisse: "pleated", cassette: "roller", mini: "roller",
+  "horizontal-alu": "horizontal", "photo-print": "printed", roman: "roman",
+};
 for (const category of catalog.categories) {
   const listing = await guest(`/api/catalog?view=cards&category=${category.slug}`);
   if (!retail || categoriesWithPrices.has(category.slug)) assert(listing.cards.length, `Catalog category ${category.slug} is populated`);
-  else assert.equal(listing.cards.length, 0);
+  else {
+    assert.equal(listing.cards.length, 0);
+    assert(listing.previewModels.length, `Catalog category ${category.slug} lists visual models`);
+  }
   assert(listing.cards.every((card) => card.categorySlug === category.slug));
+  const card = listing.cards[0];
+  const model = listing.previewModels[0];
+  const productPage = await guest(`/catalog/${category.slug}/${card?.productSlug ?? model.slug}${card ? `?fabric=${card.id}` : ""}`);
+  assert(productPage.includes(`data-blind-shape="${shapes[category.slug]}"`), `Catalog category ${category.slug} renders its preview`);
+  assert(productPage.includes(`/configurator?product=${card?.productId ?? model.id}`));
 }
 const firstCatalogPage = await guest("/api/catalog?view=cards&page=1");
 assert.equal(firstCatalogPage.cards.length, 12);
