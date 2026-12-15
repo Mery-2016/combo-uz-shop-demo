@@ -19,6 +19,7 @@ export function Footer() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-4 text-xs font-medium text-slate-600">
+          <Link href="/mini" className="hover:text-slate-900">Telegram Mini App</Link>
           <Link href="/catalog" className="hover:text-slate-900">
             {t.nav.catalog}
           </Link>

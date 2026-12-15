@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { AppProvider } from "@/components/AppProvider";
-import { Header } from "@/components/Header";
-import { Footer } from "@/components/Footer";
+import { ShopShell } from "@/components/ShopShell";
 
 export const metadata: Metadata = {
   title: "COMBO.UZ — Жалюзи и рулонные шторы на заказ",
@@ -20,9 +19,7 @@ export default function RootLayout({
     <html lang="uz">
       <body className="flex min-h-screen flex-col bg-slate-50 text-slate-900">
         <AppProvider>
-          <Header />
-          <main className="flex-1">{children}</main>
-          <Footer />
+          <ShopShell>{children}</ShopShell>
         </AppProvider>
       </body>
     </html>
