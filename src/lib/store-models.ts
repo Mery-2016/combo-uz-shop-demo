@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
 import { fabricPricing } from "@/lib/calculator";
+import { displayBlindName } from "@/lib/blind-visual";
 
 
 
@@ -25,7 +26,7 @@ export async function getModels() {
     const sample = samples.sort((a, b) => a.price - b.price)[0] ?? null;
     const newest = samples.sort((a,b) => b.created - a.created)[0] ?? null;
     return {
-      id: product.id, nameRu: product.nameRu, nameUz: product.nameUz,
+      id: product.id, nameRu: displayBlindName(product.slug, product.nameRu), nameUz: displayBlindName(product.slug, product.nameUz),
       category: product.category.slug, labelRu: product.category.nameRu, labelUz: product.category.nameUz,
       sample, newest,
     };

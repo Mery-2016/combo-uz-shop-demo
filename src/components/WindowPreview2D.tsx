@@ -7,10 +7,10 @@ import type { Locale } from "@/lib/i18n";
 
 export function WindowPreview2D({
   sashes, colorHex, controlSide, visual, locale, showControl = true,
-  stripePhasePercent = 35, position = 0, textureUrl,
+  stripePhasePercent = 35, position = 0, textureUrl, upperDrop,
 }: {
   sashes: SashInput[]; colorHex: string; controlSide: "LEFT" | "RIGHT"; visual: BlindVisual; locale: Locale;
-  showControl?: boolean; stripePhasePercent?: number; position?: number; textureUrl?: string | null;
+  showControl?: boolean; stripePhasePercent?: number; position?: number; textureUrl?: string | null; upperDrop?: number;
 }) {
   const id = useId();
   const texture = textureUrl?.startsWith("/api/media/") ? textureUrl : null;
@@ -48,7 +48,8 @@ export function WindowPreview2D({
           x += width;
           const inset = Math.min(5, width / 7);
           const panel = Math.max(1, width - 2 * inset);
-          const openHeight = height * Math.max(shape === "pleated" || shape === "roman" ? 0.1 : 0.025, 1 - position / 100);
+          const fabricTop = top + height * (upperDrop ?? 0) / 100;
+          const openHeight = height * Math.max(upperDrop === undefined ? (shape === "pleated" || shape === "roman" ? 0.1 : 0.025) : 0, 1 - (position + (upperDrop ?? 0)) / 100);
           const folds = foldCount(shape, sash.heightCm);
           const slats = verticalSlatCount(sash.widthCm);
           const railHeight = hardware === "cassette" ? 14 : hardware === "pleated" ? 5 : 9;
@@ -71,22 +72,22 @@ export function WindowPreview2D({
                 rx={Math.min(h / 2, 2)} fill={colorHex} stroke="#64748b" strokeWidth={0.5} />;
             }) : <>
               {shape === "double" && <rect x={left + inset} y={top} width={panel} height={height} rx={1} fill="white" fillOpacity={0.68} stroke="#afbfcc" />}
-              <rect x={left + inset} y={top} width={panel} height={openHeight}
+              <rect x={left + inset} y={fabricTop} width={panel} height={openHeight}
                 fill={fabricFill} fillOpacity={shape === "sheer" ? 0.48 : zebra ? 1 : 0.94} stroke="#94a3b8" strokeWidth={0.65} />
-              {(shape === "pleated" || shape === "roman" || shape === "sheer") && Array.from({ length: folds }, (_, i) => {
-                const y = top + (i + 1) * openHeight / (folds + 1);
+              {openHeight > 0 && (shape === "pleated" || shape === "roman" || shape === "sheer") && Array.from({ length: folds }, (_, i) => {
+                const y = fabricTop + (i + 1) * openHeight / (folds + 1);
                 return <path key={i} d={shape === "roman"
                   ? `M${left + inset} ${y}q${panel / 2} ${Math.min(12, openHeight / 12)} ${panel} 0`
                   : `M${left + inset} ${y}h${panel}`}
                   stroke={i % 2 === 0 ? "#475569" : "white"} opacity={shape === "sheer" ? 0.17 : 0.44} fill="none" />;
               })}
-              <rect x={left + inset} y={top + openHeight - 2} width={panel} height={4} rx={1} fill="#475569" />
+              <rect data-blind-profile={upperDrop !== undefined ? "lower" : undefined} x={left + inset} y={fabricTop + openHeight - 2} width={panel} height={4} rx={1} fill="#475569" />
             </>}
             {hardware === "cassette" && <>
               <path d={`M${left + inset / 2} ${top}v${height}m${width - inset} ${-height}v${height}`} stroke="#475569" strokeWidth={Math.min(inset, 3)} />
             </>}
-            <rect x={left + (hardware === "exposed" ? inset : 0)} y={top - railHeight / 2}
-              width={hardware === "exposed" ? panel : width} height={railHeight}
+            <rect data-blind-profile={upperDrop !== undefined ? "upper" : undefined} x={left + (hardware === "exposed" || upperDrop !== undefined ? inset : 0)} y={fabricTop - railHeight / 2}
+              width={hardware === "exposed" || upperDrop !== undefined ? panel : width} height={railHeight}
               rx={hardware === "exposed" ? railHeight / 2 : 2} fill={hardware === "exposed" ? "#94a3b8" : "#334155"} />
             {shape === "double" && <line x1={left} x2={left + width} y1={top - 7} y2={top - 7} stroke="#64748b" strokeWidth={3} />}
             {showControl && <path d={`M${chainX} ${top + 6}v${Math.min(height * 0.52, 125)}`} stroke="#334155" strokeWidth={1.5} strokeDasharray="2 2" />}

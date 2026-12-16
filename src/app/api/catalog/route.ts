@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { DimoutLevel } from "@prisma/client";
 import { listCatalogCards } from "@/lib/catalog-query";
 import { fabricPricing } from "@/lib/calculator";
+import { displayBlindName } from "@/lib/blind-visual";
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
@@ -30,7 +31,11 @@ export async function GET(request: NextRequest) {
         orderBy: { nameRu: "asc" },
       })
       : [];
-    return NextResponse.json({ categories, ...result, previewModels });
+    return NextResponse.json({ categories, ...result, cards: result.cards.map(card => ({
+      ...card,
+      productNameRu: displayBlindName(card.productSlug, card.productNameRu),
+      productNameUz: displayBlindName(card.productSlug, card.productNameUz),
+    })), previewModels });
   }
 
   const products = await prisma.product.findMany({
@@ -84,6 +89,8 @@ export async function GET(request: NextRequest) {
     categories,
     products: products.map((product) => ({
       ...product,
+      nameRu: displayBlindName(product.slug, product.nameRu),
+      nameUz: displayBlindName(product.slug, product.nameUz),
       productFabrics: product.productFabrics.filter(({ fabric, overridePricePerSqmUzs }) =>
         fabricPricing(product, fabric, overridePricePerSqmUzs))
         .map((link) => ({ ...link, fabric: publicFabric(link.fabric) })),

@@ -6,7 +6,7 @@ import type { Prisma } from "@prisma/client";
 import { useApp } from "@/components/AppProvider";
 import { fabricPricing, formatUzs } from "@/lib/calculator";
 import { WindowPreview2D } from "@/components/WindowPreview2D";
-import { blindVisual } from "@/lib/blind-visual";
+import { blindVisual, displayBlindName } from "@/lib/blind-visual";
 import { photo } from "@/lib/showcase";
 
 type CatalogProduct = Prisma.ProductGetPayload<{ include: {
@@ -24,7 +24,7 @@ export function ProductDetails({ product, initialFabric }: { product: CatalogPro
   const fabric = choice?.fabric;
   const visual = blindVisual(product.category.slug, Boolean(fabric?.stripePatternJson) || fabric?.dimoutLevel === "DAY_NIGHT");
   const tariff = choice ? fabricPricing(product, choice.fabric, choice.overridePricePerSqmUzs) : null;
-  const model = ru ? product.nameRu : product.nameUz;
+  const model = displayBlindName(product.slug, ru ? product.nameRu : product.nameUz);
   const query = new URLSearchParams({ product: product.id, ...(fabric ? { fabric: fabric.id } : {}) });
   const shade = fabric && ({
     TULLE: ru ? "Прозрачная" : "Shaffof",

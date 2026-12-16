@@ -11,7 +11,7 @@ export const catalogFamilies = [
     samples: [{ code: "LINEN", ru: "Льняной дуэт", uz: "Zig‘ir dueti", group: "beige", color: "#C8BBA7", dimout: "DIMOUT", price: 250000 }] },
   { slug: "dikey", ru: "Вертикальные жалюзи Dikey", uz: "Dikey vertikal jalyuzi", maxWidth: 280, maxHeight: 400,
     samples: [{ code: "PEARL", ru: "Жемчужные ламели", uz: "Marvarid tusli lamellar", group: "white", color: "#DAD4CA", dimout: "DIMOUT", price: 230000 }] },
-  { slug: "tulle", ru: "Рулонный тюль", uz: "Rulonli tyul", maxWidth: 240, maxHeight: 400,
+  { slug: "tulle", ru: "Тюлевые вертикальные жалюзи", uz: "Vertikal tyul jalyuzi", maxWidth: 240, maxHeight: 400,
     samples: [{ code: "IVORY", ru: "Молочная вуаль", uz: "Sutrang vual", group: "white", color: "#EEE7D5", dimout: "TULLE", price: 290000 }] },
   { slug: "vertical-tulle", ru: "Вертикальный тюль", uz: "Vertikal tyul", maxWidth: 280, maxHeight: 400,
     samples: [{ code: "CLOUD", ru: "Белый тюль", uz: "Oq tyul", group: "white", color: "#F3F1E9", dimout: "TULLE", price: 290000 }] },

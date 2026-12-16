@@ -60,7 +60,7 @@ assert.equal(catalog.categories.length, 12);
 assert.equal(catalog.fabrics.length, retail ? 90 : 20);
 const categoriesWithPrices = new Set(["day-night", "rollo", "double", "roman", "tulle", "plisse", "cassette", "mini"]);
 const shapes = {
-  "day-night": "roller", rollo: "roller", double: "double", dikey: "vertical", tulle: "sheer",
+  "day-night": "roller", rollo: "roller", double: "double", dikey: "vertical", tulle: "vertical-sheer",
   "vertical-tulle": "vertical-sheer", plisse: "pleated", cassette: "roller", mini: "roller",
   "horizontal-alu": "horizontal", "photo-print": "printed", roman: "roman",
 };

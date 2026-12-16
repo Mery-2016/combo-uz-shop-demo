@@ -7,7 +7,7 @@ describe("blind previews", () => {
     ["rollo", "roller", "rail", false],
     ["double", "double", "rail", false],
     ["dikey", "vertical", "rail", false],
-    ["tulle", "sheer", "rail", false],
+    ["tulle", "vertical-sheer", "rail", false],
     ["vertical-tulle", "vertical-sheer", "rail", false],
     ["plisse", "pleated", "pleated", false],
     ["cassette", "roller", "cassette", false],

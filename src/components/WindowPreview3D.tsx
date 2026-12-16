@@ -22,7 +22,8 @@ function disposeObject(root: THREE.Object3D) {
   });
 }
 
-export function WindowPreview3D({ sashes, color, visual, phase, position, mounting, depthMm, side, locale, modelUrl, textureUrl, onFallback, frame, transparency, children }: {
+export function WindowPreview3D({ sashes, color, visual, phase, position, upperDrop, mounting, depthMm, side, locale, modelUrl, textureUrl, onFallback, frame, transparency, children }: {
+  upperDrop?: number;
   frame: string; transparency: number; children: React.ReactNode;
   sashes: SashInput[]; color: string; visual: BlindVisual; phase: number; position: number; mounting?: string; depthMm?: number | null;
   side?: "LEFT" | "RIGHT"; locale: Locale; modelUrl?: string; textureUrl?: string | null; onFallback: () => void;
@@ -51,16 +52,17 @@ export function WindowPreview3D({ sashes, color, visual, phase, position, mounti
     else navigator.xr?.isSessionSupported("immersive-ar").then(setAr).catch(()=>{});
   },[]);
   useEffect(()=>()=>{if(photo) URL.revokeObjectURL(photo);},[photo]);
-  const updatePosition = useRef<(value: number) => void>(() => {});
-  const positionRef = useRef(position);
+  const updatePosition = useRef<(value: number, drop: number) => void>(() => {});
+  const positionRef = useRef({ position, drop: upperDrop ?? 0 });
+  const adjustablePlisse = upperDrop !== undefined;
   const [mode, setMode] = useState<"generated" | "model" | "unavailable">("generated");
   const ru = locale === "ru";
   const { shape, hardware, zebra } = visual;
 
   useEffect(() => {
-    positionRef.current = position;
-    updatePosition.current(position);
-  }, [position]);
+    positionRef.current = { position, drop: upperDrop ?? 0 };
+    updatePosition.current(position, upperDrop ?? 0);
+  }, [position, upperDrop]);
 
   useEffect(() => {
     const container = host.current;
@@ -110,6 +112,7 @@ export function WindowPreview3D({ sashes, color, visual, phase, position, mounti
     }
     const sheet = new THREE.MeshStandardMaterial({ color: "#ffe6ac", emissive: "#ffc778", transparent: true, opacity: 0.45, roughness: 0.3 });
     const panels: THREE.Group[] = [];
+    const movingProfiles: { fabric: THREE.Group; upper: THREE.Mesh; lower: THREE.Mesh; top: number; height: number }[] = [];
     const movingSlats: THREE.Mesh[] = [];
     const tiltHorizontal = shape === "horizontal";
     const vertical = shape === "vertical" || shape === "vertical-sheer";
@@ -201,7 +204,17 @@ export function WindowPreview3D({ sashes, color, visual, phase, position, mounti
       const faceZ = mountingOffset + hardwareDepth;
       const panelWidth = Math.max(0.025, width - 0.025);
       const railHeight = hardware === "cassette" ? hardwareDepth : Math.min(hardwareDepth, 0.032);
-      if (hardware === "exposed") {
+      if (adjustablePlisse) {
+        const travel = Math.max(0.01, sashHeight - railHeight);
+        const start = top - railHeight / 2;
+        const fabric = new THREE.Group();
+        fabric.position.set(center, start, faceZ);
+        foldedFabric(fabric, panelWidth, travel);
+        content.add(fabric);
+        const upper = box(content, metal, panelWidth, railHeight, hardwareDepth, center, start, faceZ);
+        const lower = box(content, metal, panelWidth, railHeight, hardwareDepth, center, start - travel, faceZ);
+        movingProfiles.push({ fabric, upper, lower, top: start, height: travel });
+      } else if (hardware === "exposed") {
         const tube = new THREE.Mesh(new THREE.CylinderGeometry(hardwareDepth / 2, hardwareDepth / 2, panelWidth, 18), metal);
         tube.rotation.z = Math.PI / 2;
         tube.position.set(center, top, mountingOffset + hardwareDepth / 2);
@@ -218,13 +231,34 @@ export function WindowPreview3D({ sashes, color, visual, phase, position, mounti
         box(content, metal, width, railHeight, hardwareDepth, center, top, faceZ + 0.019);
         box(content, sheer, panelWidth, sashHeight, 0.003, center, top - sashHeight / 2, faceZ - 0.02);
       }
+      if (adjustablePlisse) {
+        x += width;
+        continue;
+      }
       if (vertical) {
         const count = verticalSlatCount(width * 100);
         const pitch = panelWidth / count;
+        const tulleSurface = shape === "vertical-sheer"
+          ? new THREE.PlaneGeometry(pitch * 1.12, sashHeight - 0.01, 12, 1)
+          : undefined;
+        if (tulleSurface) {
+          const vertices = tulleSurface.attributes.position;
+          for (let i = 0; i < vertices.count; i++) {
+            vertices.setZ(i, Math.sin(vertices.getX(i) / pitch * Math.PI * 2) * pitch * 0.21);
+          }
+          tulleSurface.computeVertexNormals();
+        }
         for (let i = 0; i < count; i++) {
-          movingSlats.push(box(content, shape === "vertical-sheer" ? sheer : cloth,
-            pitch * 0.94, sashHeight - 0.01, shape === "vertical-sheer" ? 0.011 : 0.004,
-            center - panelWidth / 2 + pitch * (i + 0.5), top - sashHeight / 2, faceZ));
+          const slatX = center - panelWidth / 2 + pitch * (i + 0.5);
+          const slatY = top - sashHeight / 2;
+          if (tulleSurface) {
+            const slat = new THREE.Mesh(tulleSurface, sheer);
+            slat.position.set(slatX, slatY, faceZ);
+            content.add(slat);
+            movingSlats.push(slat);
+          } else {
+            movingSlats.push(box(content, cloth, pitch * 0.94, sashHeight - 0.01, 0.004, slatX, slatY, faceZ));
+          }
         }
       } else if (tiltHorizontal) {
         const count = foldCount(shape, sashHeight * 100);
@@ -302,8 +336,9 @@ export function WindowPreview3D({ sashes, color, visual, phase, position, mounti
       draw();
     });
     resize.observe(container);
-    updatePosition.current = (value) => {
-      const transmission = hasTiltingSlats(shape) ? 1 - Math.cos(value * Math.PI / 200) : value / 100;
+    updatePosition.current = (value, drop) => {
+      const exposed = Math.min(1, (value + drop) / 100);
+      const transmission = hasTiltingSlats(shape) ? 1 - Math.cos(value * Math.PI / 200) : exposed;
       const permeability = transparency / 100 + (zebra ? .36 * (1-phase/100) : 0);
       room.illuminate(transmission + (1-transmission)*Math.min(1,permeability));
       light.intensity = 1.7 + transmission * 1.5;
@@ -311,6 +346,13 @@ export function WindowPreview3D({ sashes, color, visual, phase, position, mounti
       container.style.setProperty("--sunlight", String(0.08 + transmission * 0.52));
       const scale = Math.max(shape === "pleated" || shape === "roman" ? 0.1 : 0.025, 1 - value / 100);
       panels.forEach((panel) => { panel.scale.y = scale; });
+      movingProfiles.forEach(({ fabric, upper, lower, top, height }) => {
+        upper.position.y = top - height * drop / 100;
+        lower.position.y = top - height * (1 - value / 100);
+        fabric.position.y = upper.position.y;
+        fabric.visible = exposed < 1;
+        fabric.scale.y = Math.max(0.001, 1 - exposed);
+      });
       const angle = value / 100 * Math.PI / 2;
       movingSlats.forEach((slat) => {
         if (tiltHorizontal) slat.rotation.x = angle;
@@ -319,7 +361,7 @@ export function WindowPreview3D({ sashes, color, visual, phase, position, mounti
       if (importedFabric && !hasTiltingSlats(shape)) importedFabric.scale.y = importedFabric.userData.originalScaleY * scale;
       draw();
     };
-    updatePosition.current(positionRef.current);
+    updatePosition.current(positionRef.current.position, positionRef.current.drop);
     if (modelUrl?.startsWith("/api/media/")) {
       new GLTFLoader(assetLoader).load(modelUrl, ({ scene: model }) => {
         if (!active) { disposeObject(model); return; }
@@ -341,7 +383,7 @@ export function WindowPreview3D({ sashes, color, visual, phase, position, mounti
         }
         scene.add(pivot);
         setMode("model");
-        updatePosition.current(positionRef.current);
+        updatePosition.current(positionRef.current.position, positionRef.current.drop);
       }, undefined, () => {});
     }
 
@@ -359,7 +401,7 @@ export function WindowPreview3D({ sashes, color, visual, phase, position, mounti
       renderer.domElement.remove();
       updatePosition.current = () => {};
     };
-  }, [sashes, color, zebra, shape, hardware, phase, mounting, depthMm, side, modelUrl, textureUrl, frame, transparency, photo, ru]);
+  }, [sashes, color, zebra, shape, hardware, phase, mounting, depthMm, side, modelUrl, textureUrl, frame, transparency, photo, ru, adjustablePlisse]);
 
   return (
     <figure className="overflow-hidden rounded-2xl border border-slate-200 bg-slate-100">

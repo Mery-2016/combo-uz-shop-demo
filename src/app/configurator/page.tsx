@@ -116,6 +116,8 @@ function ConfiguratorContent() {
   })), [sashes]);
   const [stripePhase, setStripePhase] = useState(percent(searchParams.get("phase"),35));
   const [position, setPosition] = useState(percent(searchParams.get("open"),0));
+  const [upperDrop, setUpperDrop] = useState(() =>
+    Math.min(percent(searchParams.get("drop"), 0), 100 - percent(searchParams.get("open"), 0)));
   const [previewColor, setPreviewColor] = useState(swatch(searchParams.get("color")));
   const [frame,setFrame] = useState(swatch(searchParams.get("frame"),"#443a31"));
   const [light,setLight] = useState(percent(searchParams.get("light"),-1));
@@ -188,6 +190,7 @@ function ConfiguratorContent() {
   const tilts = hasTiltingSlats(visual.shape);
   const lightPreview = light>=0 ? light : visual.shape.includes("sheer") ? 55 : 0;
   const selectedMechanism = (mechanisms.find(({ option }) => option.code === mechanismCode) ?? mechanisms.find(({ isDefault }) => isDefault) ?? mechanisms[0])?.option;
+  const adjustablePlisse = visual.shape === "pleated" && selectedMechanism?.code === "mech_plisse_handle";
   const mountingChoice = mountTypes.find(({ option }) => option.code === mountTypeCode) ?? mountTypes.find(({ isDefault }) => isDefault) ?? mountTypes[0];
   const selectedMount = mountingChoice?.option;
   const mountingLabel = locale === "ru" ? selectedMount?.nameRu : selectedMount?.nameUz;
@@ -209,6 +212,7 @@ function ConfiguratorContent() {
       mechanism:selectedMechanism?.code ?? "",mount:selectedMount?.code ?? "",side:activeSide,
       phase:String(stripePhase),open:String(position),color:previewColor,frame,light:String(lightPreview)
     }).toString();
+    if (adjustablePlisse) url.searchParams.set("drop", String(upperDrop));
     setShared(url.href);
   }
 
@@ -336,10 +340,11 @@ function ConfiguratorContent() {
               sashes={previewSashes}
               colorHex={materialColor}
               controlSide={activeSide}
-              showControl={!!sideOption}
+              showControl={!!sideOption && !adjustablePlisse}
               visual={visual}
               locale={locale}
               position={position}
+              upperDrop={adjustablePlisse ? upperDrop : undefined}
               textureUrl={currentFabric?.textureUrl}
               stripePhasePercent={stripePhase}
             />}
@@ -348,20 +353,36 @@ function ConfiguratorContent() {
               profileUrl={currentProduct?.mediaAssets?.find(({ assetType }) => assetType === "PROFILE_SCHEMA")?.url} />}
             {preview === "three" && <WindowPreview3D sashes={previewSashes} color={materialColor} visual={visual}
               phase={stripePhase} position={position} mounting={selectedMount?.code} depthMm={boxDepth} side={sideOption && selectedMechanism?.code!=="mech_motorized_remote" ? activeSide : undefined} locale={locale}
-              modelUrl={currentProduct?.mediaAssets?.find(({ assetType }) => assetType === "MODEL_3D")?.url}
+              upperDrop={adjustablePlisse ? upperDrop : undefined}
+              modelUrl={adjustablePlisse ? undefined : currentProduct?.mediaAssets?.find(({ assetType }) => assetType === "MODEL_3D")?.url}
               frame={frame} transparency={lightPreview}
               textureUrl={currentFabric?.textureUrl} onFallback={() => setPreview("front")}>
-              <div className="motor">
+              {!adjustablePlisse && <div className="motor">
                 <output>{tilts ? Math.round(position*.9)+"°" : position+"%"}</output>
                 {([[1,ChevronUp,ru?"Открыть":"Ochish"],[0,Square,ru?"Стоп":"To‘xtatish"],[-1,ChevronDown,ru?"Закрыть":"Yopish"]] as const).map(([dir,Icon,title])=>{
                   return <button key={dir} aria-label={title} title={title} aria-pressed={direction===dir}
                     onClick={()=>setDirection(dir)}><Icon size={18}/></button>;
                 })}
-              </div>
+              </div>}
             </WindowPreview3D>}
             </div>
 
-            {(preview !== "top" || tilts) && (
+            {adjustablePlisse && preview !== "top" && (
+              <fieldset className="rounded-xl border border-slate-200 bg-white px-4 pb-4">
+                <legend className="px-2 text-sm font-semibold">{ru ? "Ручная регулировка плиссе" : "Plisseni qo‘lda sozlash"}</legend>
+                <label className="mt-2 block text-sm">
+                  {ru ? "Опустить верхнюю планку" : "Yuqori profilni tushirish"} · <output>{upperDrop}%</output>
+                  <input aria-label={ru ? "Верхняя планка" : "Yuqori profil"} type="range" min={0} max={100} value={upperDrop}
+                    onChange={event => setUpperDrop(Math.min(Number(event.target.value), 100 - position))} />
+                </label>
+                <label className="mt-3 block text-sm">
+                  {ru ? "Поднять нижнюю планку" : "Pastki profilni ko‘tarish"} · <output>{position}%</output>
+                  <input aria-label={ru ? "Нижняя планка" : "Pastki profil"} type="range" min={0} max={100} value={position}
+                    onChange={event => setPosition(Math.min(Number(event.target.value), 100 - upperDrop))} />
+                </label>
+              </fieldset>
+            )}
+            {!adjustablePlisse && (preview !== "top" || tilts) && (
               <label className="block rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-medium">
                 <span>{tilts ? (locale === "ru" ? "Поворот ламелей" : "Lamellarni burish") : (locale === "ru" ? "Подъём полотна" : "Matoni ko‘tarish")} · {tilts ? `${Math.round(position * 0.9)}°` : `${position}%`}</span>
                 <input type="range" min={0} max={100} value={position}
@@ -478,6 +499,7 @@ function ConfiguratorContent() {
                 setLight(-1);
                 setPreviewColor("");
                 setPosition(0);
+                setUpperDrop(0);
                 setSashes((previous) => product.pricingRuleType === "COMMON_RAIL" ? previous.slice(0, 1) : previous);
               }}
               className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"

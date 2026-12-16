@@ -10,12 +10,19 @@ export interface BlindVisual {
   zebra: boolean;
 }
 
+export function displayBlindName(slug: string, name: string) {
+  if (slug !== "tulle-standard") return name;
+  if (name === "Рулонный тюль") return "Тюлевые вертикальные жалюзи";
+  if (name === "Rulonli tyul") return "Vertikal tyul jalyuzi";
+  return name;
+}
+
 export function blindVisual(category?: string, stripedFabric = false): BlindVisual {
   switch (category) {
     case "day-night": return { shape: "roller", hardware: "rail", zebra: true };
     case "cassette": return { shape: "roller", hardware: "cassette", zebra: stripedFabric };
     case "mini": return { shape: "roller", hardware: "exposed", zebra: stripedFabric };
-    case "tulle": return { shape: "sheer", hardware: "rail", zebra: false };
+    case "tulle":
     case "vertical-tulle": return { shape: "vertical-sheer", hardware: "rail", zebra: false };
     case "dikey": return { shape: "vertical", hardware: "rail", zebra: false };
     case "horizontal-alu": return { shape: "horizontal", hardware: "rail", zebra: false };
