@@ -1,6 +1,9 @@
 "use client";
 
-import React, { Suspense, useEffect, useMemo, useState } from "react";
+import React, { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { linkedSizes, percent, swatch } from "@/lib/blind-link";
+import { ChevronUp, ChevronDown, Square, Share2 } from "lucide-react";
+import "./configurator.css";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
@@ -66,6 +69,25 @@ interface FabricItem {
   isDemo: boolean;
 }
 
+function ShareLink({url,ru,close}:{url:string;ru:boolean;close:()=>void}) {
+  const [status,setStatus]=useState("");
+  const ref=useRef<HTMLDialogElement>(null);
+  useEffect(()=>{ref.current?.showModal();},[]);
+  return <dialog ref={ref} className="config-summary" onClose={close}>
+    <h2>{ru?"Ссылка на конфигурацию":"Konfiguratsiya havolasi"}</h2>
+    <p>{ru?"Сохраняет размеры и настройки. Фото и название окна остаются у вас. Цена обновится по каталогу.":"O‘lcham va sozlamalar saqlanadi. Rasm va deraza nomi yuborilmaydi. Narx katalog bo‘yicha yangilanadi."}</p>
+    <input className="w-full p-2" aria-label="URL" readOnly value={url} onFocus={event=>event.target.select()}/>
+    <div className="config-actions">
+      <button onClick={async()=>{
+        try { await navigator.clipboard.writeText(url);setStatus(ru?"Скопировано":"Nusxalandi"); }
+        catch {setStatus(ru?"Скопируйте ссылку из поля":"Havolani maydondan nusxalang");}
+      }}>{ru?"Копировать":"Nusxalash"}</button>
+      <button onClick={close}>{ru?"Закрыть":"Yopish"}</button>
+    </div>
+    <p role="status">{status}</p>
+  </dialog>;
+}
+
 function ConfiguratorContent() {
   const { locale, addWindow, windows } = useApp();
   const searchParams = useSearchParams();
@@ -81,9 +103,9 @@ function ConfiguratorContent() {
   );
   const [selectedProductId, setSelectedProductId] = useState("");
   const [selectedFabricId, setSelectedFabricId] = useState(initialFabricId);
-  const [controlSide, setControlSide] = useState<"LEFT" | "RIGHT">("RIGHT");
-  const [mechanismCode, setMechanismCode] = useState("");
-  const [mountTypeCode, setMountTypeCode] = useState("");
+  const [controlSide, setControlSide] = useState<"LEFT" | "RIGHT">(searchParams.get("side")==="LEFT"?"LEFT":"RIGHT");
+  const [mechanismCode, setMechanismCode] = useState(searchParams.get("mechanism") ?? "");
+  const [mountTypeCode, setMountTypeCode] = useState(searchParams.get("mount") ?? "");
   const [sashes, setSashes] = useState<SashInput[]>([
     { sashIndex: 1, widthCm: 120, heightCm: 150 },
   ]);
@@ -92,10 +114,37 @@ function ConfiguratorContent() {
     widthCm: Math.max(1, sash.widthCm || 1),
     heightCm: Math.max(1, sash.heightCm || 1),
   })), [sashes]);
-  const [stripePhase, setStripePhase] = useState(35);
-  const [position, setPosition] = useState(0);
-  const [previewColor, setPreviewColor] = useState("");
-  const [preview, setPreview] = useState<PreviewMode>(searchParams.get("view") === "3d" ? "three" : "front");
+  const [stripePhase, setStripePhase] = useState(percent(searchParams.get("phase"),35));
+  const [position, setPosition] = useState(percent(searchParams.get("open"),0));
+  const [previewColor, setPreviewColor] = useState(swatch(searchParams.get("color")));
+  const [frame,setFrame] = useState(swatch(searchParams.get("frame"),"#443a31"));
+  const [light,setLight] = useState(percent(searchParams.get("light"),-1));
+  const view = searchParams.get("view");
+  const [preview, setPreview] = useState<PreviewMode>(view==="top" || view==="front" ? view : "three");
+  const [direction,setDirection] = useState(0);
+  const [shared,setShared]=useState("");
+  const summary=useRef<HTMLDialogElement>(null);
+  const ru=locale==="ru";
+  useEffect(()=>{
+    if (!direction) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setPosition(direction===1?100:0);
+      setDirection(0);
+      return;
+    }
+    const from=position;
+    const start=performance.now();
+    let frameId=0;
+    const move=(now:number)=>{
+      const next=Math.round(Math.min(100,Math.max(0,from+direction*(now-start)/28)));
+      setPosition(next);
+      if(next===(direction===1?100:0)) setDirection(0);
+      else frameId=requestAnimationFrame(move);
+    };
+    frameId=requestAnimationFrame(move);
+    return ()=>cancelAnimationFrame(frameId);
+  },[direction]);
+  const sizesParam=searchParams.get("sizes");
   const [addedToast, setAddedToast] = useState(false);
 
   useEffect(() => {
@@ -111,10 +160,12 @@ function ConfiguratorContent() {
           ?? prods.find(({ productFabrics }) => productFabrics.some(({ fabric }) => fabric.id === initialFabricId))
           ?? prods[0];
         setSelectedProductId(initialProduct?.id ?? "");
+        const sizes=linkedSizes(sizesParam,initialProduct?.pricingRuleType==="COMMON_RAIL");
+        if(sizes) setSashes(sizes);
       })
       .catch(() => setLoadError(true))
       .finally(() => setLoading(false));
-  }, [initialFabricId, initialProductId]);
+  }, [initialFabricId, initialProductId,sizesParam]);
 
   const currentProduct = useMemo(
     () => products.find((p) => p.id === selectedProductId) ?? products[0],
@@ -135,6 +186,7 @@ function ConfiguratorContent() {
   const isStriped = !!currentFabric?.stripePatternJson || currentFabric?.dimoutLevel === "DAY_NIGHT";
   const visual = blindVisual(currentProduct?.category.slug, isStriped);
   const tilts = hasTiltingSlats(visual.shape);
+  const lightPreview = light>=0 ? light : visual.shape.includes("sheer") ? 55 : 0;
   const selectedMechanism = (mechanisms.find(({ option }) => option.code === mechanismCode) ?? mechanisms.find(({ isDefault }) => isDefault) ?? mechanisms[0])?.option;
   const mountingChoice = mountTypes.find(({ option }) => option.code === mountTypeCode) ?? mountTypes.find(({ isDefault }) => isDefault) ?? mountTypes[0];
   const selectedMount = mountingChoice?.option;
@@ -148,6 +200,17 @@ function ConfiguratorContent() {
     widthCm >= currentProduct.minWidthCm && widthCm <= currentProduct.maxWidthCm &&
     heightCm >= currentProduct.minHeightCm && heightCm <= currentProduct.maxHeightCm
   );
+  function shareConfiguration() {
+    if(!currentProduct || !dimensionsValid) return;
+    const url=new URL("/configurator",window.location.origin);
+    url.search=new URLSearchParams({
+      product:currentProduct.id, fabric:currentFabric?.id ?? "", view:preview==="three"?"3d":preview,
+      sizes:sashes.map(s=>s.widthCm+"x"+s.heightCm).join(","),
+      mechanism:selectedMechanism?.code ?? "",mount:selectedMount?.code ?? "",side:activeSide,
+      phase:String(stripePhase),open:String(position),color:previewColor,frame,light:String(lightPreview)
+    }).toString();
+    setShared(url.href);
+  }
 
   const tariff = useMemo(() => currentProduct && fabricChoice
     ? fabricPricing(currentProduct, fabricChoice.fabric, fabricChoice.overridePricePerSqmUzs)
@@ -232,7 +295,7 @@ function ConfiguratorContent() {
   }
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
+    <div className="configurator mx-auto px-4 py-8 sm:px-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-900 sm:text-3xl">
@@ -258,13 +321,13 @@ function ConfiguratorContent() {
         </Link>
       </div>
 
-      <div className="mt-8 grid gap-8 lg:grid-cols-12">
+      <div className="config-layout">
         {/* Preview and estimate */}
-        <div className="min-w-0 lg:col-span-5">
+        <div className="min-w-0">
           <div className="sticky top-24 space-y-4">
             <div className="grid grid-cols-3 gap-1 rounded-xl border border-slate-200 bg-white p-1" aria-label={locale === "ru" ? "Режим просмотра" : "Ko‘rish rejimi"}>
               {([["front", "2D"], ["top", locale === "ru" ? "Схема сверху" : "Yuqoridan sxema"], ["three", "3D"]] as const).map(([mode, label]) => (
-                <button key={mode} type="button" aria-pressed={mode === preview} onClick={() => setPreview(mode)}
+                <button key={mode} type="button" aria-pressed={mode === preview} onClick={() => {setDirection(0);setPreview(mode);}}
                   className="rounded-lg px-2 py-2 text-sm font-semibold aria-pressed:bg-slate-900 aria-pressed:text-white">{label}</button>
               ))}
             </div>
@@ -284,16 +347,25 @@ function ConfiguratorContent() {
               sashes={previewSashes} visual={visual} position={position}
               profileUrl={currentProduct?.mediaAssets?.find(({ assetType }) => assetType === "PROFILE_SCHEMA")?.url} />}
             {preview === "three" && <WindowPreview3D sashes={previewSashes} color={materialColor} visual={visual}
-              phase={stripePhase} position={position} mounting={selectedMount?.code} depthMm={boxDepth} side={sideOption ? activeSide : undefined} locale={locale}
+              phase={stripePhase} position={position} mounting={selectedMount?.code} depthMm={boxDepth} side={sideOption && selectedMechanism?.code!=="mech_motorized_remote" ? activeSide : undefined} locale={locale}
               modelUrl={currentProduct?.mediaAssets?.find(({ assetType }) => assetType === "MODEL_3D")?.url}
-              textureUrl={currentFabric?.textureUrl} onFallback={() => setPreview("front")} />}
+              frame={frame} transparency={lightPreview}
+              textureUrl={currentFabric?.textureUrl} onFallback={() => setPreview("front")}>
+              <div className="motor">
+                <output>{tilts ? Math.round(position*.9)+"°" : position+"%"}</output>
+                {([[1,ChevronUp,ru?"Открыть":"Ochish"],[0,Square,ru?"Стоп":"To‘xtatish"],[-1,ChevronDown,ru?"Закрыть":"Yopish"]] as const).map(([dir,Icon,title])=>{
+                  return <button key={dir} aria-label={title} title={title} aria-pressed={direction===dir}
+                    onClick={()=>setDirection(dir)}><Icon size={18}/></button>;
+                })}
+              </div>
+            </WindowPreview3D>}
             </div>
 
             {(preview !== "top" || tilts) && (
               <label className="block rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-medium">
                 <span>{tilts ? (locale === "ru" ? "Поворот ламелей" : "Lamellarni burish") : (locale === "ru" ? "Подъём полотна" : "Matoni ko‘tarish")} · {tilts ? `${Math.round(position * 0.9)}°` : `${position}%`}</span>
                 <input type="range" min={0} max={100} value={position}
-                  onChange={(event) => setPosition(Number(event.target.value))} className="mt-2 block w-full accent-amber-500" />
+                  onChange={(event) => {setDirection(0);setPosition(Number(event.target.value));}} className="mt-2 block w-full accent-amber-500" />
               </label>
             )}
             {visual.zebra && preview !== "top" && (
@@ -360,7 +432,26 @@ function ConfiguratorContent() {
         </div>
 
         {/* Right: Controls */}
-        <div className="min-w-0 space-y-6 lg:col-span-7">
+        <div className="settings min-w-0">
+          <div className="config-actions">
+            <button onClick={shareConfiguration} disabled={!dimensionsValid}><Share2 size={16}/>{ru?"Поделиться":"Ulashish"}</button>
+            <button onClick={()=>summary.current?.showModal()}>{ru?"Сводка":"Tafsilotlar"}</button>
+          </div>
+          {calc && <div className="flex items-center justify-between gap-2">
+            <span>{ru?"Предварительно":"Dastlabki"}</span>
+            <b className="text-xl text-amber-500 tabular-nums">{formatUzs(calc.totalUzs)} UZS</b>
+          </div>}
+          {shared && <ShareLink url={shared} ru={ru} close={()=>setShared("")}/>}
+          <dialog className="config-summary" ref={summary}>
+            <button className="float-right p-2" onClick={()=>summary.current?.close()}>{ru?"Закрыть":"Yopish"} ×</button>
+            <h2>{ru?"Ваша конфигурация":"Sizning tanlovingiz"}</h2>
+            <p>{windowLabel} · {ru?currentProduct?.nameRu:currentProduct?.nameUz}</p>
+            <p>{ru?currentFabric?.nameRu:currentFabric?.nameUz}</p>
+            <p>{[mountingLabel,ru?selectedMechanism?.nameRu:selectedMechanism?.nameUz,ru?sideOption?.nameRu:sideOption?.nameUz].filter(Boolean).join(" · ")}</p>
+            <p>{sashes.map(s=>s.widthCm+" × "+s.heightCm).join(" / ")} {ru?"см":"sm"}</p>
+            {calc ? <><WindowPriceBreakdown {...calc} locale={locale} perSash={calc.ruleType!=="COMMON_RAIL"}/>
+              <b>{formatUzs(calc.totalUzs)} UZS</b></> : <p>{dimensionsValid?(ru?"Цена по запросу":"Narx so‘rov bo‘yicha"):(ru?"Проверьте размеры":"O‘lchamlarni tekshiring")}</p>}
+          </dialog>
           <div className="rounded-2xl border border-slate-200 bg-white p-5">
             <label className="block text-xs font-semibold text-slate-600">
               {locale === "ru" ? "Название окна" : "Deraza nomi"}
@@ -383,6 +474,8 @@ function ConfiguratorContent() {
                 const product = products.find(({ id }) => id === e.target.value);
                 if (!product) return;
                 setSelectedProductId(product.id);
+                setDirection(0);
+                setLight(-1);
                 setPreviewColor("");
                 setPosition(0);
                 setSashes((previous) => product.pricingRuleType === "COMMON_RAIL" ? previous.slice(0, 1) : previous);
@@ -438,6 +531,8 @@ function ConfiguratorContent() {
                       }
                       className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm tabular-nums"
                     />
+                    <input type="range" aria-label={(ru?"Ширина ":"Kenglik ")+(idx+1)} min={currentProduct?.minWidthCm} max={currentProduct?.maxWidthCm}
+                      value={sash.widthCm} onChange={e=>handleUpdateSash(idx,"widthCm",Number(e.target.value))}/>
                   </div>
                   <div className="flex-1 min-w-[110px]">
                     <label className="block text-[11px] font-medium text-slate-600">
@@ -453,6 +548,8 @@ function ConfiguratorContent() {
                       }
                       className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm tabular-nums"
                     />
+                    <input type="range" aria-label={(ru?"Высота ":"Balandlik ")+(idx+1)} min={currentProduct?.minHeightCm} max={currentProduct?.maxHeightCm}
+                      value={sash.heightCm} onChange={e=>handleUpdateSash(idx,"heightCm",Number(e.target.value))}/>
                   </div>
                   {sashes.length > 1 && (
                     <button
@@ -512,6 +609,26 @@ function ConfiguratorContent() {
             </Link>}
           </div>
 
+          <details className="studio-settings" open>
+            <summary>{ru?"Профиль и свет · 3D":"Profil va yorug‘lik · 3D"}</summary>
+            <div className="flex gap-3">
+              {["#443a31","#d9cdb7","#a47b4c","#252525"].map((hex,i)=>
+                <button key={hex} className="size-10 border border-slate-400 aria-pressed:ring-2 aria-pressed:ring-amber-400"
+                  aria-label={(ru?["Кофе","Шампань","Бронза","Чёрный"]:["Qahva","Shampan","Bronza","Qora"])[i]}
+                  aria-pressed={frame===hex} style={{backgroundColor:hex}} onClick={()=>{setFrame(hex);setPreview("three");}}/>)}
+            </div>
+            <label className="mt-4 block">{ru?"Прозрачность ткани":"Mato shaffofligi"} · {lightPreview}%
+              <input type="range" min={0} max={100} value={lightPreview} onChange={e=>{setLight(Number(e.target.value));setPreview("three");}}/>
+            </label>
+            <p className="text-sm text-slate-500">{ru?"Визуальная примерка. Оттенки и прозрачность уточняются по образцу и не входят в расчёт.":"Vizual sinov. Rang va shaffoflik namuna bo‘yicha aniqlanadi, hisobga kirmaydi."}</p>
+          </details>
+          <details className="studio-settings">
+            <summary>{ru?"Как снять размеры?":"O‘lcham qanday olinadi?"}</summary>
+            <p>{currentProduct?.pricingRuleType==="COMMON_RAIL"
+              ? (ru?"Укажите общую ширину и высоту всего изделия в сантиметрах.":"Butun mahsulot eni va balandligini santimetrda kiriting.")
+              : (ru?"Измерьте ширину и высоту каждой створки в сантиметрах. Для следующей нажмите «Добавить створку».":"Har bir tabaqani santimetrda alohida o‘lchang va qo‘shing.")}</p>
+            <p>{ru?"Перед изготовлением размеры проверит замерщик.":"Ishlab chiqarishdan oldin o‘lchovchi tekshiradi."}</p>
+          </details>
           {/* Options */}
           <div className="grid gap-4 rounded-2xl border border-slate-200 bg-white p-5 sm:grid-cols-2">
             {sides.length > 0 && <div>

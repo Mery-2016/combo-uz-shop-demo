@@ -2,6 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
+import { Camera, Focus, Home, ImagePlus, Scan } from "lucide-react";
+import { buildRoom } from "./BlindRoom";
+import { viewInRoom } from "./blind-ar";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import type { Locale } from "@/lib/i18n";
@@ -19,11 +22,35 @@ function disposeObject(root: THREE.Object3D) {
   });
 }
 
-export function WindowPreview3D({ sashes, color, visual, phase, position, mounting, depthMm, side, locale, modelUrl, textureUrl, onFallback }: {
+export function WindowPreview3D({ sashes, color, visual, phase, position, mounting, depthMm, side, locale, modelUrl, textureUrl, onFallback, frame, transparency, children }: {
+  frame: string; transparency: number; children: React.ReactNode;
   sashes: SashInput[]; color: string; visual: BlindVisual; phase: number; position: number; mounting?: string; depthMm?: number | null;
   side?: "LEFT" | "RIGHT"; locale: Locale; modelUrl?: string; textureUrl?: string | null; onFallback: () => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
+  const exportDialog = useRef<HTMLDialogElement>(null);
+  const [snapshot, setSnapshot] = useState("");
+  useEffect(() => {
+    if (!snapshot) return;
+    exportDialog.current?.showModal();
+    return () => URL.revokeObjectURL(snapshot);
+  }, [snapshot]);
+  const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
+  useEffect(()=>()=>{
+    rendererRef.current?.dispose();
+    rendererRef.current?.forceContextLoss();
+    rendererRef.current=null;
+  },[]);
+  const [photo,setPhoto] = useState("");
+  const [notice,setNotice] = useState("");
+  const [ar,setAr] = useState(false);
+  const action = useRef<(name:string)=>void>(()=>{});
+  const savedCamera = useRef<{ direction: THREE.Vector3; zoom: number } | null>(null);
+  useEffect(()=>{
+    if (document.createElement("a").relList.supports("ar")) setAr(true);
+    else navigator.xr?.isSessionSupported("immersive-ar").then(setAr).catch(()=>{});
+  },[]);
+  useEffect(()=>()=>{if(photo) URL.revokeObjectURL(photo);},[photo]);
   const updatePosition = useRef<(value: number) => void>(() => {});
   const positionRef = useRef(position);
   const [mode, setMode] = useState<"generated" | "model" | "unavailable">("generated");
@@ -40,7 +67,8 @@ export function WindowPreview3D({ sashes, color, visual, phase, position, mounti
     if (!container) return;
     let renderer: THREE.WebGLRenderer;
     try {
-      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      renderer = rendererRef.current ?? new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      rendererRef.current=renderer;
     } catch {
       setMode("unavailable");
       return;
@@ -52,7 +80,11 @@ export function WindowPreview3D({ sashes, color, visual, phase, position, mounti
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(36, 1, 0.01, 60);
     const controls = new OrbitControls(camera, renderer.domElement);
-    controls.enablePan = false;
+    controls.enablePan = !!photo;
+    controls.minAzimuthAngle = -.92;
+    controls.maxAzimuthAngle = .92;
+    controls.minPolarAngle = .95;
+    controls.maxPolarAngle = 1.92;
     controls.touches.ONE = THREE.TOUCH.ROTATE;
     controls.touches.TWO = THREE.TOUCH.DOLLY_PAN;
     const content = new THREE.Group();
@@ -63,9 +95,9 @@ export function WindowPreview3D({ sashes, color, visual, phase, position, mounti
 
     const dims = sashes.map(({ widthCm, heightCm }) => [widthCm / 100, heightCm / 100] as const);
     const totalWidth = dims.reduce((sum, [width]) => sum + width, 0);
-    const height = Math.max(...dims.map(([, h]) => h), 1);
+    const height = Math.max(...dims.map(([, h]) => h), .1);
     const hardwareDepth = Math.max(0.018, (depthMm ?? (hardware === "pleated" ? 22 : 48)) / 1000);
-    const metal = new THREE.MeshStandardMaterial({ color: "#645849", metalness: 0.38, roughness: 0.54 });
+    const metal = new THREE.MeshStandardMaterial({ color: frame, metalness: 0.25, roughness: 0.6 });
     const chainMaterial = new THREE.MeshStandardMaterial({ color: "#c3aa80", roughness: 0.7 });
     const cloth = new THREE.MeshStandardMaterial({ color, roughness: 0.94, side: THREE.DoubleSide });
     const sheer = new THREE.MeshStandardMaterial({
@@ -85,6 +117,13 @@ export function WindowPreview3D({ sashes, color, visual, phase, position, mounti
     let loadedModel: THREE.Object3D | undefined;
     let importedFabric: THREE.Object3D | undefined;
     const draw = () => renderer.render(scene, camera);
+    const room = buildRoom(totalWidth,height,draw);
+    if (!photo) scene.add(room.room);
+    cloth.transparent = transparency > 0 || zebra;
+    cloth.opacity = 1 - transparency / 100;
+    sheer.opacity = cloth.opacity;
+    sheet.opacity = photo ? 0 : .12;
+    sheet.depthWrite = false;
     const assetLoader = new THREE.LoadingManager();
     assetLoader.setURLModifier((url) => {
       if (url.startsWith("blob:") || url.startsWith("data:")) return url;
@@ -114,10 +153,11 @@ export function WindowPreview3D({ sashes, color, visual, phase, position, mounti
       const context = canvas.getContext("2d");
       if (context) {
         context.fillStyle = color;
+        context.globalAlpha = .17;
         context.fillRect(0, 0, 16, 128);
-        context.fillStyle = "#fff5e5";
-        context.globalAlpha = 0.35;
-        context.fillRect(0, (phase / 100) * 48, 16, 46);
+        context.globalAlpha = 1;
+        context.fillRect(0, 0, 16, 72);
+        context.fillRect(0, phase * .56, 16, 72);
         const texture = new THREE.CanvasTexture(canvas);
         texture.wrapT = THREE.RepeatWrapping;
         texture.repeat.y = Math.max(4, Math.round(height * 6));
@@ -154,7 +194,7 @@ export function WindowPreview3D({ sashes, color, visual, phase, position, mounti
     for (const [width, sashHeight] of dims) {
       const center = x + width / 2;
       const top = height / 2;
-      box(content, sheet, width, sashHeight, 0.032, center, top - sashHeight / 2, 0);
+      box(content, sheet, width, sashHeight, 0.032, center, top - sashHeight / 2, 0).name="window-glass";
       box(content, metal, width, 0.035, 0.036, center, top - sashHeight, 0);
       box(content, metal, 0.035, sashHeight, 0.036, x, top - sashHeight / 2, 0);
       box(content, metal, 0.035, sashHeight, 0.036, x + width, top - sashHeight / 2, 0);
@@ -208,15 +248,55 @@ export function WindowPreview3D({ sashes, color, visual, phase, position, mounti
       x += width;
     }
     const span = Math.max(totalWidth, height);
-    camera.position.set(span * 0.67, span * 0.48, span * 2.4);
-    controls.minDistance = Math.max(0.3, span * 0.85);
-    controls.maxDistance = span * 5;
+    let distance = span * 2.5;
+    camera.far = Math.max(60,span*10);
+    camera.position.copy(savedCamera.current?.direction ?? new THREE.Vector3(.12,.08,1)).normalize().multiplyScalar(distance);
+    let cameraFrame = 0;
+    const cancelMove = () => cancelAnimationFrame(cameraFrame);
+    controls.addEventListener("start",cancelMove);
+    action.current = (name) => {
+      setNotice("");
+      if (name==="save") {
+        draw();
+        renderer.domElement.toBlob((blob) => {
+          if (blob) setSnapshot(URL.createObjectURL(blob));
+          else setNotice(ru ? "Не удалось сохранить снимок" : "Rasmni saqlab bo‘lmadi");
+        }, "image/png");
+        return;
+      }
+      if (name==="ar") {
+        viewInRoom(content,span).catch(()=>setNotice(ru?"Не удалось запустить AR":"AR ishga tushmadi"));
+        return;
+      }
+      cancelMove();
+      const start = performance.now();
+      const from=camera.position.clone();
+      const target=controls.target.clone();
+      const dest=name==="detail" ? new THREE.Vector3(.23,.09,.56) : new THREE.Vector3(.12,.08,1);
+      dest.multiplyScalar(distance);
+      const duration=window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 460;
+      function step(now:number) {
+        const t=duration ? Math.min(1,(now-start)/duration) : 1;
+        const eased=t*t*(3-2*t);
+        controls.target.copy(target).multiplyScalar(1-eased);
+        camera.position.lerpVectors(from,dest,eased);
+        controls.update();
+        if(t<1) cameraFrame=requestAnimationFrame(step);
+      }
+      cameraFrame=requestAnimationFrame(step);
+    };
     controls.addEventListener("change", draw);
     controls.update();
     const resize = new ResizeObserver(() => {
       const w = Math.max(1, container.clientWidth);
       const h = Math.max(1, container.clientHeight);
       camera.aspect = w / h;
+      const zoom = savedCamera.current?.zoom ?? camera.position.length()/distance;
+      distance = Math.max(height*2.45,totalWidth*2.25/camera.aspect,1.1);
+      controls.minDistance=distance*.32;
+      controls.maxDistance=distance*1.95;
+      camera.position.setLength(distance*zoom);
+      savedCamera.current=null;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h, false);
       draw();
@@ -224,6 +304,8 @@ export function WindowPreview3D({ sashes, color, visual, phase, position, mounti
     resize.observe(container);
     updatePosition.current = (value) => {
       const transmission = hasTiltingSlats(shape) ? 1 - Math.cos(value * Math.PI / 200) : value / 100;
+      const permeability = transparency / 100 + (zebra ? .36 * (1-phase/100) : 0);
+      room.illuminate(transmission + (1-transmission)*Math.min(1,permeability));
       light.intensity = 1.7 + transmission * 1.5;
       sheet.emissiveIntensity = 0.18 + transmission * 0.86;
       container.style.setProperty("--sunlight", String(0.08 + transmission * 0.52));
@@ -265,20 +347,55 @@ export function WindowPreview3D({ sashes, color, visual, phase, position, mounti
 
     return () => {
       active = false;
+      cancelMove();
+      savedCamera.current={direction:camera.position.clone().normalize(),zoom:camera.position.length()/distance};
+      room.release();
+      disposeObject(room.room);
       resize.disconnect();
       controls.dispose();
       disposeObject(content);
       if (loadedModel) disposeObject(loadedModel);
-      renderer.dispose();
+      renderer.renderLists.dispose();
       renderer.domElement.remove();
       updatePosition.current = () => {};
     };
-  }, [sashes, color, zebra, shape, hardware, phase, mounting, depthMm, side, modelUrl, textureUrl]);
+  }, [sashes, color, zebra, shape, hardware, phase, mounting, depthMm, side, modelUrl, textureUrl, frame, transparency, photo, ru]);
 
   return (
     <figure className="overflow-hidden rounded-2xl border border-slate-200 bg-slate-100">
-      <div ref={host} className={mode === "unavailable" ? "hidden" : "sun-stage h-72 min-w-0 touch-none sm:h-80"}
+      <div className="room-stage">
+      <div ref={host} style={photo ? {backgroundImage:"url("+photo+")",backgroundSize:"cover",backgroundPosition:"center"} : undefined}
+        className={mode === "unavailable" ? "hidden" : "sun-stage min-w-0 touch-none"}
         role="img" aria-label={ru ? "Интерактивная 3D-модель жалюзи" : "Jalyuzining interaktiv 3D modeli"} data-blind-shape={shape} />
+      {mode!=="unavailable" && <>
+        <div className="camera-tools">
+          <button type="button" onClick={()=>action.current("home")}><Home/>{ru?"Обзор":"Umumiy"}</button>
+          <button type="button" onClick={()=>action.current("detail")}><Focus/>{ru?"Детали":"Tafsilot"}</button>
+          {!photo && <button type="button" onClick={()=>action.current("save")}><Camera/>PNG</button>}
+          {ar && !modelUrl && <button type="button" onClick={()=>action.current("ar")}><Scan/>AR</button>}
+        </div>
+        {children}
+      </>}
+      </div>
+      {notice && <p role="status">{notice}</p>}
+      {snapshot && <dialog ref={exportDialog} className="config-summary" onClose={() => setSnapshot("")}>
+        <h2>{ru ? "Снимок конфигурации" : "Konfiguratsiya rasmi"}</h2>
+        <img className="mt-4 w-full bg-neutral-900" src={snapshot} alt={ru ? "Снимок 3D-сцены" : "3D sahna rasmi"}/>
+        <div className="mt-4 flex items-center gap-4">
+          <a className="gold" download="combo-3d.png" href={snapshot}>{ru ? "Скачать PNG" : "PNG yuklab olish"}</a>
+          <button type="button" onClick={() => exportDialog.current?.close()}>{ru ? "Закрыть" : "Yopish"}</button>
+        </div>
+      </dialog>}
+      {mode!=="unavailable" && <div className="photo-tools">
+        {photo ? <button onClick={()=>setPhoto("")}>{ru?"Убрать фото":"Rasmni olib tashlash"} ×</button> :
+          <label><ImagePlus size={18}/>{ru?"Примерить на фото":"Rasmda sinash"}
+            <input className="sr-only" type="file" accept="image/jpeg,image/png,image/webp" onChange={event=>{
+              const file=event.target.files?.[0];
+              if(file && ["image/jpeg","image/png","image/webp"].includes(file.type)) setPhoto(URL.createObjectURL(file));
+            }}/>
+          </label>}
+        <span>{photo ? (ru?"Сдвиг — правой кнопкой или двумя пальцами":"Ikki barmoq bilan suring") : (ru?"Фото остаётся на устройстве":"Rasm qurilmada qoladi")}</span>
+      </div>}
       <figcaption className="space-y-2 bg-white p-4 text-sm">
         <p>{mode === "unavailable" ? (ru ? "Устройство не поддерживает 3D-просмотр." : "Qurilma 3D ko‘rishni qo‘llamaydi.") :
           mode === "model" ? (ru ? "Загруженная 3D-модель" : "Yuklangan 3D model") :

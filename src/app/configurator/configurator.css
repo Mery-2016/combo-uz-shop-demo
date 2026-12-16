@@ -1,0 +1,56 @@
+.configurator {max-width:1510px}
+.config-layout {display:grid;gap:24px;grid-template-columns:minmax(0,1.8fr) minmax(370px,1fr);margin-top:24px;align-items:start}
+.configurator .sun-stage {height:clamp(360px,55vh,720px)}
+.configurator .room-stage {position:relative}
+.configurator .sticky {top:10px}
+.configurator .sticky>div,.configurator .sticky>label {margin-bottom:8px}
+.configurator .blind-stage figcaption {font-size:13px;padding:8px 15px;color:#ddd}
+.configurator .blind-stage figcaption button {display:none}
+.configurator .blind-stage:has(.hidden) figcaption button {display:block}
+.configurator input[type=range] {width:100%;accent-color:var(--gold);cursor:pointer;display:block;margin-top:8px;min-height:22px}
+.camera-tools,.motor,.photo-tools,.photo-tools label,.config-actions,.config-actions button,.camera-tools button,.motor button {
+  display:flex;align-items:center;justify-content:center;gap:7px
+}
+.motor,.camera-tools {position:absolute;padding:4px;background:#171512ed;border:1px solid #ffffff36;gap:2px;border-radius:5px}
+.camera-tools {top:12px;left:12px}
+.camera-tools button,.motor button {height:40px;padding:0 10px;font-size:13px;font-weight:600}
+.camera-tools svg {width:16px}
+.motor {right:12px;bottom:12px}
+.motor output {min-width:52px;text-align:center;font-variant-numeric:tabular-nums}
+.motor button {width:43px}
+.motor [aria-pressed=true],.motor button:hover,.camera-tools button:hover {color:var(--gold);background:#383127}
+.photo-tools {justify-content:space-between;flex-wrap:wrap;font-size:13px;padding:10px 15px;border-bottom:1px solid #ffffff20}
+.photo-tools label,.photo-tools button {color:var(--gold);cursor:pointer;font-weight:600}
+.photo-tools label:focus-within {outline:2px solid var(--gold)}
+.settings {background:#1c1b19;border:1px solid #393631}
+.config-actions {padding:12px;gap:10px}
+.config-actions button {padding:10px;font-size:14px;border:1px solid #6e6559;flex:1;font-weight:600}
+.config-actions button:last-child {color:var(--gold)}
+.config-actions button:hover {background:#36332d}
+.settings>div:not(.config-actions),.studio-settings {background:transparent;border:none;border-top:1px solid #ffffff1c;border-radius:0;padding:16px 20px}
+.settings .studio-settings summary {padding:0;font-size:16px}
+.settings .studio-settings[open] summary {margin-bottom:16px}
+.settings label {font-size:14px}
+.settings .grid {grid-template-columns:1fr}
+.settings input,.settings select {min-width:0}
+.settings select {text-overflow:ellipsis}
+.config-summary {margin:auto;background:#201e1c;color:white;width:min(92vw,530px);max-height:85dvh;padding:24px;overflow:auto;border:1px solid #645744}
+.config-summary::backdrop {background:#000a}
+.config-summary h2 {font-size:22px;font-weight:600}
+.config-summary p {margin:14px 0}
+.config-summary b {color:var(--gold);font-size:24px}
+.config-summary .config-actions {padding:16px 0 0}
+@media (max-width:980px) {
+  .config-layout {grid-template-columns:minmax(0,1fr);gap:12px}
+  .configurator .sticky {position:static}
+  .configurator .sun-stage {height:clamp(300px,46svh,470px)}
+}
+.mini-content .config-layout {grid-template-columns:minmax(0,1fr)}
+@media(max-width:500px) {
+  .configurator .camera-tools {inset:6px auto auto 6px}
+  .camera-tools button {font-size:12px;padding:0 6px;gap:4px}
+  .configurator .motor {right:6px;bottom:6px}
+  .settings>div:not(.config-actions),.studio-settings {padding:14px}
+  main .configurator .config-layout {margin-top:14px}
+  .configurator .settings .flex-wrap {row-gap:6px}
+}
